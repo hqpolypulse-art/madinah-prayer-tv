@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مواقيت الصلاة والرقية الشرعية - المدينة المنورة</title>
+  <style>
+    * {
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0b1320;
+      color: #f8fafc;
+      overflow: hidden;
+    }
+
+    .container {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      width: 100%;
+      height: 100%;
+      padding: 2% 3%;
+    }
+
+    /* الشريط العلوي */
+    .header {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-align-items: center;
+      align-items: center;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 1.2%;
+    }
+
+    .city-badge {
+      font-size: 24px;
+      font-size: 1.9vw;
+      font-weight: bold;
+      color: #d4af37;
+    }
+
+    .date-box {
+      text-align: left;
+      font-size: 18px;
+      font-size: 1.35vw;
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+
+    .date-box span {
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    /* القسم الأوسط: الساعة والعد التنازلي */
+    .main-clock-area {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-around;
+      justify-content: space-around;
+      -webkit-align-items: center;
+      align-items: center;
+      background-color: #131f33;
+      border: 2px solid #3b3522;
+      border-radius: 16px;
+      padding: 2.5% 2%;
+    }
+
+    .digital-clock {
+      font-size: 72px;
+      font-size: 6.2vw;
+      font-weight: bold;
+      letter-spacing: 2px;
+      color: #ffffff;
+    }
+
+    .digital-clock small {
+      font-size: 26px;
+      font-size: 2vw;
+      color: #d4af37;
+      margin-right: 8px;
+    }
+
+    .next-prayer-box {
+      text-align: center;
+      background-color: #1e293b;
+      border: 2px solid #d4af37;
+      padding: 1.8% 3%;
+      border-radius: 14px;
+    }
+
+    .next-prayer-title {
+      font-size: 18px;
+      font-size: 1.4vw;
+      color: #d4af37;
+      margin-bottom: 6px;
+    }
+
+    .next-prayer-countdown {
+      font-size: 38px;
+      font-size: 3.1vw;
+      font-weight: bold;
+      color: #ffffff;
+    }
+
+    /* بطاقات الصلوات */
+    .prayers-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .prayer-card {
+      width: 15.6%;
+      background-color: #131f33;
+      border-radius: 14px;
+      padding: 2% 0.8%;
+      text-align: center;
+      border: 2px solid #1e293b;
+    }
+
+    .prayer-card.active {
+      background-color: #1e3a5f;
+      border-color: #d4af37;
+    }
+
+    .prayer-name {
+      font-size: 20px;
+      font-size: 1.5vw;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .prayer-card.active .prayer-name {
+      color: #d4af37;
+      font-weight: bold;
+    }
+
+    .prayer-time {
+      font-size: 26px;
+      font-size: 2.1vw;
+      font-weight: bold;
+      color: #ffffff;
+    }
+
+    /* لوحة الرقية الشرعية والتحكم */
+    .ruqyah-panel {
+      background-color: #131f33;
+      border-radius: 14px;
+      padding: 1.5% 1.8%;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-align-items: center;
+      align-items: center;
+      border: 1px solid #1e293b;
+    }
+
+    .ruqyah-info {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .status-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background-color: #64748b;
+      margin-left: 12px;
+    }
+
+    .status-dot.playing {
+      background-color: #10b981;
+    }
+
+    .ruqyah-title {
+      font-size: 17px;
+      font-size: 1.3vw;
+      font-weight: bold;
+      color: #ffffff;
+    }
+
+    .ruqyah-sub {
+      font-size: 13px;
+      font-size: 0.95vw;
+      color: #94a3b8;
+      margin-top: 3px;
+    }
+
+    .controls-group {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .schedule-inputs {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      background-color: #0b1320;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-size: 1vw;
+      margin-left: 8px;
+    }
+
+    .schedule-inputs label {
+      margin: 0 4px;
+      color: #cbd5e1;
+    }
+
+    input[type="time"], select {
+      background-color: #1e293b;
+      color: #ffffff;
+      border: 1px solid #475569;
+      padding: 5px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-size: 1vw;
+    }
+
+    button {
+      background-color: #d4af37;
+      color: #000000;
+      border: 2px solid transparent;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-size: 1.05vw;
+      font-weight: bold;
+      cursor: pointer;
+      margin-right: 6px;
+    }
+
+    button:focus, input:focus, select:focus {
+      outline: none;
+      border-color: #ffffff;
+    }
+
+    button.secondary {
+      background-color: #273549;
+      color: #ffffff;
+    }
+
+    .saved-badge {
+      color: #10b981;
+      font-size: 12px;
+      margin-right: 6px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="header">
+      <div class="city-badge">المدينة المنورة — تقويم أم القرى</div>
+      <div class="date-box">
+        <div id="hijriDate">جاري تحميل التاريخ الهجري...</div>
+        <div id="gregorianDate">جاري تحميل التاريخ الميلادي...</div>
+      </div>
+    </div>
+
+    <div class="main-clock-area">
+      <div class="digital-clock" id="clockDisplay">00:00:00</div>
+      <div class="next-prayer-box">
+        <div class="next-prayer-title" id="nextPrayerLabel">المتبقي للصلاة القادمة</div>
+        <div class="next-prayer-countdown" id="countdownDisplay">--:--:--</div>
+      </div>
+    </div>
+
+    <div class="prayers-row" id="prayersGrid"></div>
+
+    <div class="ruqyah-panel">
+      <div class="ruqyah-info">
+        <div class="status-dot" id="statusDot"></div>
+        <div>
+          <div class="ruqyah-title">الرقية الشرعية (تكرار مستمر)</div>
+          <div class="ruqyah-sub" id="ruqyahStatusText">متوقفة حالياً — تتوقف مؤقتاً أثناء الأذان</div>
+        </div>
+      </div>
+
+      <div class="controls-group">
+        <div class="schedule-inputs">
+          <label>القارئ:</label>
+          <select id="qariSelect">
+            <option value="https://server8.mp3quran.net/afs/Ruqyah.mp3">مشاري العفاسي</option>
+            <option value="https://server12.mp3quran.net/maher/Ruqyah.mp3">ماهر المعيقلي</option>
+            <option value="https://server7.mp3quran.net/s_gmd/Ruqyah.mp3">سعد الغامدي</option>
+            <option value="https://server10.mp3quran.net/ajm/Ruqyah.mp3">أحمد العجمي</option>
+            <option value="https://server11.mp3quran.net/yasser/Ruqyah.mp3">ياسر الدوسري</option>
+          </select>
+
+          <label>من:</label>
+          <input type="time" id="startTimeInput" value="07:00" />
+          <label>إلى:</label>
+          <input type="time" id="endTimeInput" value="12:00" />
+          <button type="button" class="secondary" id="toggleScheduleBtn">الجدولة: مفعّلة</button>
+          <span class="saved-badge" id="savedBadge">✓ تم الحفظ</span>
+        </div>
+
+        <button type="button" id="playPauseBtn">تشغيل الرقية</button>
+        <button type="button" class="secondary" id="testAdhanBtn">تجربة الأذان</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- مشغل الرقية الشرعية -->
+  <audio id="ruqyahAudio" loop preload="none"></audio>
+
+  <!-- مشغل الأذان -->
+  <audio id="adhanAudio" preload="auto">
+    <source src="https://www.islamcan.com/audio/adhan/azan1.mp3" type="audio/mpeg" />
+  </audio>
+
+  <script>
+    var CITY = "Medina";
+    var COUNTRY = "Saudi Arabia";
+    var METHOD = 4;
+
+    var STORAGE_KEYS = {
+      START_TIME: "tv_ruqyah_start",
+      END_TIME: "tv_ruqyah_end",
+      SCHEDULE_ENABLED: "tv_ruqyah_schedule_enabled",
+      SELECTED_QARI: "tv_ruqyah_qari",
+      CACHED_PRAYERS: "tv_cached_prayers_data"
+    };
+
+    var PRAYER_KEYS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
+    var PRAYER_NAMES_AR = {
+      Fajr: "الفجر",
+      Sunrise: "الشروق",
+      Dhuhr: "الظهر",
+      Asr: "العصر",
+      Maghrib: "المغرب",
+      Isha: "العشاء"
+    };
+
+    var prayerTimings = {};
+    var isAdhanPlaying = false;
+    var wasRuqyahPlayingBeforeAdhan = false;
+    var scheduleEnabled = true;
+    var lastAdhanMinute = "";
+
+    var ruqyahAudio = document.getElementById("ruqyahAudio");
+    var adhanAudio = document.getElementById("adhanAudio");
+    var statusDot = document.getElementById("statusDot");
+    var statusText = document.getElementById("ruqyahStatusText");
+    var playPauseBtn = document.getElementById("playPauseBtn");
+    var startTimeInput = document.getElementById("startTimeInput");
+    var endTimeInput = document.getElementById("endTimeInput");
+    var qariSelect = document.getElementById("qariSelect");
+    var toggleScheduleBtn = document.getElementById("toggleScheduleBtn");
+    var savedBadge = document.getElementById("savedBadge");
+
+    function padZero(num) {
+      return num < 10 ? "0" + num : "" + num;
+    }
+
+    function loadSavedSettings() {
+      try {
+        var savedStart = localStorage.getItem(STORAGE_KEYS.START_TIME);
+        var savedEnd = localStorage.getItem(STORAGE_KEYS.END_TIME);
+        var savedScheduleState = localStorage.getItem(STORAGE_KEYS.SCHEDULE_ENABLED);
+        var savedQari = localStorage.getItem(STORAGE_KEYS.SELECTED_QARI);
+
+        if (savedStart) startTimeInput.value = savedStart;
+        if (savedEnd) endTimeInput.value = savedEnd;
+        if (savedQari) qariSelect.value = savedQari;
+        if (savedScheduleState !== null) {
+          scheduleEnabled = (savedScheduleState === "true");
+        }
+      } catch (e) {}
+
+      ruqyahAudio.src = qariSelect.value;
+      updateScheduleBtnUI();
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.START_TIME, startTimeInput.value);
+        localStorage.setItem(STORAGE_KEYS.END_TIME, endTimeInput.value);
+        localStorage.setItem(STORAGE_KEYS.SELECTED_QARI, qariSelect.value);
+        localStorage.setItem(STORAGE_KEYS.SCHEDULE_ENABLED, scheduleEnabled ? "true" : "false");
+
+        savedBadge.style.display = "inline";
+        setTimeout(function() {
+          savedBadge.style.display = "none";
+        }, 2000);
+      } catch (e) {}
+    }
+
+    function updateScheduleBtnUI() {
+      toggleScheduleBtn.innerHTML = scheduleEnabled ? "الجدولة: مفعّلة" : "الجدولة: متوقفة";
+    }
+
+    // الانتقال التلقائي للقارئ التالي إذا تعذر تحميل رابط القارئ الحالي
+    ruqyahAudio.onerror = function() {
+      var nextIndex = qariSelect.selectedIndex + 1;
+      if (nextIndex < qariSelect.options.length) {
+        qariSelect.selectedIndex = nextIndex;
+        ruqyahAudio.src = qariSelect.value;
+        saveSettings();
+        playRuqyah();
+      } else {
+        statusDot.className = "status-dot";
+        statusText.innerHTML = "تعذر تحميل الصوت — تحقق من اتصال الإنترنت";
+      }
+    };
+
+    function fetchPrayerTimes() {
+      try {
+        var cached = localStorage.getItem(STORAGE_KEYS.CACHED_PRAYERS);
+        if (cached) {
+          applyPrayerData(JSON.parse(cached));
+        }
+      } catch (e) {}
+
+      var xhr = new XMLHttpRequest();
+      var url = "https://api.aladhan.com/v1/timingsByCity?city=" + CITY + "&country=" + COUNTRY + "&method=" + METHOD;
+      xhr.open("GET", url, true);
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4 && xhr.status === 200) {
+          try {
+            var json = JSON.parse(xhr.responseText);
+            if (json.code === 200) {
+              localStorage.setItem(STORAGE_KEYS.CACHED_PRAYERS, JSON.stringify(json.data));
+              applyPrayerData(json.data);
+            }
+          } catch (e) {}
+        }
+      };
+      xhr.send();
+    }
+
+    function applyPrayerData(data) {
+      prayerTimings = {
+        Fajr: data.timings.Fajr.split(" ")[0],
+        Sunrise: data.timings.Sunrise.split(" ")[0],
+        Dhuhr: data.timings.Dhuhr.split(" ")[0],
+        Asr: data.timings.Asr.split(" ")[0],
+        Maghrib: data.timings.Maghrib.split(" ")[0],
+        Isha: data.timings.Isha.split(" ")[0]
+      };
+
+      var hijri = data.date.hijri;
+      var greg = data.date.gregorian;
+      document.getElementById("hijriDate").innerHTML = "<span>" + hijri.weekday.ar + "</span> " + hijri.day + " " + hijri.month.ar + " " + hijri.year + " هـ";
+      document.getElementById("gregorianDate").innerHTML = greg.day + " " + greg.month.en + " " + greg.year + " م";
+
+      renderPrayerCards();
+    }
+
+    function format12Hour(time24) {
+      var parts = time24.split(":");
+      var h = parseInt(parts[0], 10);
+      var m = parseInt(parts[1], 10);
+      var suffix = h >= 12 ? "م" : "ص";
+      h = h % 12;
+      if (h === 0) h = 12;
+      return padZero(h) + ":" + padZero(m) + " " + suffix;
+    }
+
+    function renderPrayerCards() {
+      var grid = document.getElementById("prayersGrid");
+      var html = "";
+      for (var i = 0; i < PRAYER_KEYS.length; i++) {
+        var key = PRAYER_KEYS[i];
+        html += '<div class="prayer-card" id="card-' + key + '">' +
+                  '<div class="prayer-name">' + PRAYER_NAMES_AR[key] + '</div>' +
+                  '<div class="prayer-time">' + format12Hour(prayerTimings[key]) + '</div>' +
+                '</div>';
+      }
+      grid.innerHTML = html;
+    }
+
+    function updateTick() {
+      var now = new Date();
+      var hours = now.getHours();
+      var minutes = padZero(now.getMinutes());
+      var seconds = padZero(now.getSeconds());
+      var ampm = hours >= 12 ? "م" : "ص";
+      var h12 = hours % 12;
+      if (h12 === 0) h12 = 12;
+
+      document.getElementById("clockDisplay").innerHTML = padZero(h12) + ":" + minutes + ":" + seconds + "<small>" + ampm + "</small>";
+
+      var current24 = padZero(hours) + ":" + minutes;
+
+      if (current24 === "00:01" && seconds === "00") {
+        fetchPrayerTimes();
+      }
+
+      if (prayerTimings.Fajr) {
+        updateNextPrayer(now);
+        checkAdhanTrigger(current24);
+      }
+
+      checkRuqyahSchedule(current24);
+    }
+
+    function updateNextPrayer(now) {
+      var order = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+      var nextKey = null;
+      var nextDate = null;
+
+      for (var i = 0; i < order.length; i++) {
+        var key = order[i];
+        var parts = prayerTimings[key].split(":");
+        var pDate = new Date(now.getTime());
+        pDate.setHours(parseInt(parts[0], 10), parseInt(parts[1], 10), 0, 0);
+        if (pDate > now) {
+          nextKey = key;
+          nextDate = pDate;
+          break;
+        }
+      }
+
+      if (!nextKey) {
+        nextKey = "Fajr";
+        var fParts = prayerTimings["Fajr"].split(":");
+        nextDate = new Date(now.getTime());
+        nextDate.setDate(nextDate.getDate() + 1);
+        nextDate.setHours(parseInt(fParts[0], 10), parseInt(fParts[1], 10), 0, 0);
+      }
+
+      var cards = document.getElementsByClassName("prayer-card");
+      for (var j = 0; j < cards.length; j++) {
+        cards[j].className = "prayer-card";
+      }
+      var activeCard = document.getElementById("card-" + nextKey);
+      if (activeCard) {
+        activeCard.className = "prayer-card active";
+      }
+
+      var diff = nextDate.getTime() - now.getTime();
+      var diffH = padZero(Math.floor(diff / 3600000));
+      var diffM = padZero(Math.floor((diff % 3600000) / 60000));
+      var diffS = padZero(Math.floor((diff % 60000) / 1000));
+
+      document.getElementById("nextPrayerLabel").innerHTML = "المتبقي لصلاة " + PRAYER_NAMES_AR[nextKey];
+      document.getElementById("countdownDisplay").innerHTML = diffH + ":" + diffM + ":" + diffS;
+    }
+
+    function checkAdhanTrigger(current24) {
+      if (lastAdhanMinute === current24) return;
+      var adhanPrayers = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+      for (var i = 0; i < adhanPrayers.length; i++) {
+        var key = adhanPrayers[i];
+        if (prayerTimings[key] === current24) {
+          lastAdhanMinute = current24;
+          triggerAdhan();
+          break;
+        }
+      }
+    }
+
+    function triggerAdhan() {
+      isAdhanPlaying = true;
+      wasRuqyahPlayingBeforeAdhan = !ruqyahAudio.paused;
+      if (wasRuqyahPlayingBeforeAdhan) {
+        ruqyahAudio.pause();
+        statusText.innerHTML = "متوقفة مؤقتاً لرفع الأذان...";
+      }
+      try {
+        adhanAudio.currentTime = 0;
+        var p = adhanAudio.play();
+        if (p && p.catch) {
+          p.catch(function() {
+            statusText.innerHTML = "اضغط موافق في أي مكان لتفعيل الصوت";
+          });
+        }
+      } catch (e) {}
+    }
+
+    adhanAudio.onended = function() {
+      isAdhanPlaying = false;
+      if (wasRuqyahPlayingBeforeAdhan) {
+        playRuqyah();
+      }
+    };
+
+    function playRuqyah() {
+      if (isAdhanPlaying) return;
+      try {
+        var p = ruqyahAudio.play();
+        statusDot.className = "status-dot playing";
+        statusText.innerHTML = "تعمل الآن (" + qariSelect.options[qariSelect.selectedIndex].text + ")";
+        playPauseBtn.innerHTML = "إيقاف الرقية";
+        if (p && p.catch) {
+          p.catch(function() {
+            statusDot.className = "status-dot";
+            statusText.innerHTML = "بانتظار السماح بالصوت من المتصفح";
+            playPauseBtn.innerHTML = "تشغيل الرقية";
+          });
+        }
+      } catch (e) {}
+    }
+
+    function pauseRuqyah() {
+      ruqyahAudio.pause();
+      statusDot.className = "status-dot";
+      statusText.innerHTML = "متوقفة حالياً";
+      playPauseBtn.innerHTML = "تشغيل الرقية";
+    }
+
+    function checkRuqyahSchedule(current24) {
+      if (!scheduleEnabled || isAdhanPlaying) return;
+      var start = startTimeInput.value;
+      var end = endTimeInput.value;
+      if (!start || !end) return;
+
+      var inWindow = (start <= end)
+        ? (current24 >= start && current24 < end)
+        : (current24 >= start || current24 < end);
+
+      if (inWindow && ruqyahAudio.paused) {
+        playRuqyah();
+      } else if (!inWindow && !ruqyahAudio.paused) {
+        pauseRuqyah();
+      }
+    }
+
+    qariSelect.onchange = function() {
+      var wasPlaying = !ruqyahAudio.paused;
+      ruqyahAudio.src = qariSelect.value;
+      saveSettings();
+      if (wasPlaying) {
+        playRuqyah();
+      }
+    };
+
+    startTimeInput.onchange = saveSettings;
+    endTimeInput.onchange = saveSettings;
+
+    playPauseBtn.onclick = function() {
+      scheduleEnabled = false;
+      updateScheduleBtnUI();
+      saveSettings();
+      if (ruqyahAudio.paused) {
+        playRuqyah();
+      } else {
+        pauseRuqyah();
+      }
+    };
+
+    toggleScheduleBtn.onclick = function() {
+      scheduleEnabled = !scheduleEnabled;
+      updateScheduleBtnUI();
+      saveSettings();
+    };
+
+    document.getElementById("testAdhanBtn").onclick = triggerAdhan;
+
+    // التشغيل الفوري
+    loadSavedSettings();
+    fetchPrayerTimes();
+    updateTick();
+    setInterval(updateTick, 1000);
+  </script>
+</body>
+</html>
