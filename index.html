@@ -293,22 +293,21 @@
       <div class="ruqyah-info">
         <div class="status-dot" id="statusDot"></div>
         <div>
-          <div class="ruqyah-title">الرقية الشرعية وسورة البقرة</div>
+          <div class="ruqyah-title">سورة البقرة + الرقية الشرعية</div>
           <div class="ruqyah-sub" id="ruqyahStatusText">متوقفة حالياً — تتوقف مؤقتاً أثناء الأذان</div>
         </div>
       </div>
 
       <div class="controls-group">
         <div class="schedule-inputs">
-          <label>القارئ:</label>
+          <label>الشيخ:</label>
           <select id="qariSelect">
-            <option value="afasy_ruqyah">الرقية الشرعية - مشاري العفاسي</option>
-            <option value="afasy">سورة البقرة - مشاري العفاسي</option>
-            <option value="maher">سورة البقرة - ماهر المعيقلي</option>
-            <option value="ghamdi">سورة البقرة - سعد الغامدي</option>
-            <option value="ajmi">سورة البقرة - أحمد العجمي</option>
-            <option value="dosari">سورة البقرة - ياسر الدوسري</option>
-            <option value="qatami">سورة البقرة - ناصر القطامي</option>
+            <option value="afasy">مشاري العفاسي</option>
+            <option value="maher">ماهر المعيقلي</option>
+            <option value="ghamdi">سعد الغامدي</option>
+            <option value="ajmi">أحمد العجمي</option>
+            <option value="dosari">ياسر الدوسري</option>
+            <option value="qatami">ناصر القطامي</option>
           </select>
 
           <label>من:</label>
@@ -335,42 +334,57 @@
     var COUNTRY = "Saudi Arabia";
     var METHOD = 4;
 
-    var QARI_LIST = {
-      afasy_ruqyah: {
-        name: "الرقية الشرعية - مشاري العفاسي",
-        url: "https://download.tvquran.com/download/recitations/17/259.mp3"
-      },
+    // قائمة المشايخ: كل شيخ يبدأ بسورة البقرة ثم ينتقل تلقائياً إلى الرقية الشرعية
+    var QARI_PLAYLISTS = {
       afasy: {
-        name: "سورة البقرة - مشاري العفاسي",
-        url: "https://server8.mp3quran.net/afs/002.mp3"
+        name: "مشاري العفاسي",
+        tracks: [
+          { title: "سورة البقرة", url: "https://server8.mp3quran.net/afs/002.mp3" },
+          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+        ]
       },
       maher: {
-        name: "سورة البقرة - ماهر المعيقلي",
-        url: "https://server12.mp3quran.net/maher/002.mp3"
+        name: "ماهر المعيقلي",
+        tracks: [
+          { title: "سورة البقرة", url: "https://server12.mp3quran.net/maher/002.mp3" },
+          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+        ]
       },
       ghamdi: {
-        name: "سورة البقرة - سعد الغامدي",
-        url: "https://server7.mp3quran.net/s_gmd/002.mp3"
+        name: "سعد الغامدي",
+        tracks: [
+          { title: "سورة البقرة", url: "https://server7.mp3quran.net/s_gmd/002.mp3" },
+          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+        ]
       },
       ajmi: {
-        name: "سورة البقرة - أحمد العجمي",
-        url: "https://server10.mp3quran.net/ajm/002.mp3"
+        name: "أحمد العجمي",
+        tracks: [
+          { title: "سورة البقرة", url: "https://server10.mp3quran.net/ajm/002.mp3" },
+          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+        ]
       },
       dosari: {
-        name: "سورة البقرة - ياسر الدوسري",
-        url: "https://server11.mp3quran.net/yasser/002.mp3"
+        name: "ياسر الدوسري",
+        tracks: [
+          { title: "سورة البقرة", url: "https://server11.mp3quran.net/yasser/002.mp3" },
+          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+        ]
       },
       qatami: {
-        name: "سورة البقرة - ناصر القطامي",
-        url: "https://server6.mp3quran.net/qtm/002.mp3"
+        name: "ناصر القطامي",
+        tracks: [
+          { title: "سورة البقرة", url: "https://server6.mp3quran.net/qtm/002.mp3" },
+          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+        ]
       }
     };
 
     var STORAGE_KEYS = {
-      START_TIME: "tv_ruqyah_start_v4",
-      END_TIME: "tv_ruqyah_end_v4",
-      SCHEDULE_ENABLED: "tv_ruqyah_schedule_v4",
-      SELECTED_QARI: "tv_ruqyah_qari_v4",
+      START_TIME: "tv_ruqyah_start_v5",
+      END_TIME: "tv_ruqyah_end_v5",
+      SCHEDULE_ENABLED: "tv_ruqyah_schedule_v5",
+      SELECTED_QARI: "tv_ruqyah_qari_v5",
       CACHED_PRAYERS: "tv_cached_prayers_data"
     };
 
@@ -390,9 +404,10 @@
     var scheduleEnabled = true;
     var lastAdhanMinute = "";
     var isPlayingState = false;
+    var currentTrackIndex = 0; // 0 = سورة البقرة، 1 = الرقية الشرعية
 
     var ruqyahAudio = new Audio();
-    ruqyahAudio.loop = true;
+    ruqyahAudio.loop = false; // نتحكم بالتكرار برمجياً للتنقل بين البقرة والرقية
 
     var adhanAudio = document.getElementById("adhanAudio");
     var statusDot = document.getElementById("statusDot");
@@ -408,13 +423,43 @@
       return num < 10 ? "0" + num : "" + num;
     }
 
-    function setAudioSourceByKey(qariKey) {
-      var item = QARI_LIST[qariKey] || QARI_LIST.afasy_ruqyah;
-      ruqyahAudio.pause();
-      ruqyahAudio.src = item.url;
-      ruqyahAudio.load();
-      return item;
+    function getCurrentQariObj() {
+      return QARI_PLAYLISTS[qariSelect.value] || QARI_PLAYLISTS.afasy;
     }
+
+    function loadTrack(qariKey, trackIdx) {
+      var qari = QARI_PLAYLISTS[qariKey] || QARI_PLAYLISTS.afasy;
+      currentTrackIndex = trackIdx;
+      var track = qari.tracks[currentTrackIndex];
+      ruqyahAudio.pause();
+      ruqyahAudio.src = track.url;
+      ruqyahAudio.load();
+      return { qariName: qari.name, trackTitle: track.title };
+    }
+
+    // الانتقال التلقائي من سورة البقرة إلى الرقية الشرعية ثم التكرار
+    ruqyahAudio.onended = function() {
+      var qari = getCurrentQariObj();
+      var nextIdx = (currentTrackIndex + 1) % qari.tracks.length;
+      loadTrack(qariSelect.value, nextIdx);
+      if (isPlayingState && !isAdhanPlaying) {
+        playRuqyah();
+      }
+    };
+
+    ruqyahAudio.onerror = function() {
+      // في حال تعذر تحميل مقطع، انتقل للمقطع التالي تلقائياً
+      var qari = getCurrentQariObj();
+      if (currentTrackIndex === 0 && qari.tracks.length > 1) {
+        loadTrack(qariSelect.value, 1);
+        if (isPlayingState) playRuqyah();
+      } else {
+        isPlayingState = false;
+        statusDot.className = "status-dot";
+        statusText.innerHTML = "تعذر تحميل الصوت — تأكد من الاتصال بالإنترنت";
+        playPauseBtn.innerHTML = "تشغيل الصوت";
+      }
+    };
 
     function loadSavedSettings() {
       try {
@@ -425,7 +470,7 @@
 
         if (savedStart) startTimeInput.value = savedStart;
         if (savedEnd) endTimeInput.value = savedEnd;
-        if (savedQari && QARI_LIST[savedQari]) {
+        if (savedQari && QARI_PLAYLISTS[savedQari]) {
           qariSelect.value = savedQari;
         }
         if (savedScheduleState !== null) {
@@ -433,8 +478,8 @@
         }
       } catch (e) {}
 
-      var currentItem = setAudioSourceByKey(qariSelect.value);
-      statusText.innerHTML = "جاهز: " + currentItem.name;
+      var info = loadTrack(qariSelect.value, 0);
+      statusText.innerHTML = "جاهز: " + info.trackTitle + " - " + info.qariName;
       updateScheduleBtnUI();
     }
 
@@ -455,13 +500,6 @@
     function updateScheduleBtnUI() {
       toggleScheduleBtn.innerHTML = scheduleEnabled ? "الجدولة: مفعّلة" : "الجدولة: متوقفة";
     }
-
-    ruqyahAudio.onerror = function() {
-      isPlayingState = false;
-      statusDot.className = "status-dot";
-      statusText.innerHTML = "تعذر تحميل الصوت — تأكد من الاتصال بالإنترنت";
-      playPauseBtn.innerHTML = "تشغيل الصوت";
-    };
 
     function fetchPrayerTimes() {
       try {
@@ -637,10 +675,11 @@
 
     function playRuqyah() {
       if (isAdhanPlaying) return;
-      var item = QARI_LIST[qariSelect.value] || QARI_LIST.afasy_ruqyah;
+      var qari = getCurrentQariObj();
+      var track = qari.tracks[currentTrackIndex];
       isPlayingState = true;
       statusDot.className = "status-dot playing";
-      statusText.innerHTML = "تعمل الآن: " + item.name;
+      statusText.innerHTML = "يعمل الآن: " + track.title + " — " + qari.name;
       playPauseBtn.innerHTML = "إيقاف الصوت";
 
       try {
@@ -659,9 +698,9 @@
     function pauseRuqyah() {
       isPlayingState = false;
       ruqyahAudio.pause();
-      var item = QARI_LIST[qariSelect.value] || QARI_LIST.afasy_ruqyah;
+      var qari = getCurrentQariObj();
       statusDot.className = "status-dot";
-      statusText.innerHTML = "متوقفة (" + item.name + ")";
+      statusText.innerHTML = "متوقفة (" + qari.name + ")";
       playPauseBtn.innerHTML = "تشغيل الصوت";
     }
 
@@ -683,13 +722,13 @@
     }
 
     qariSelect.onchange = function() {
-      var item = setAudioSourceByKey(qariSelect.value);
+      var info = loadTrack(qariSelect.value, 0);
       saveSettings();
 
       if (isPlayingState) {
         playRuqyah();
       } else {
-        statusText.innerHTML = "تم اختيار: " + item.name;
+        statusText.innerHTML = "جاهز: " + info.trackTitle + " — " + info.qariName;
       }
     };
 
