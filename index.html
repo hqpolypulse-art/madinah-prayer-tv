@@ -302,7 +302,8 @@
         <div class="schedule-inputs">
           <label>القارئ:</label>
           <select id="qariSelect">
-            <option value="afasy">الرقية - مشاري العفاسي</option>
+            <option value="afasy_ruqyah">الرقية الشرعية - مشاري العفاسي</option>
+            <option value="afasy">سورة البقرة - مشاري العفاسي</option>
             <option value="maher">سورة البقرة - ماهر المعيقلي</option>
             <option value="ghamdi">سورة البقرة - سعد الغامدي</option>
             <option value="ajmi">سورة البقرة - أحمد العجمي</option>
@@ -335,9 +336,13 @@
     var METHOD = 4;
 
     var QARI_LIST = {
+      afasy_ruqyah: {
+        name: "الرقية الشرعية - مشاري العفاسي",
+        url: "https://download.tvquran.com/download/recitations/17/259.mp3"
+      },
       afasy: {
-        name: "الرقية - مشاري العفاسي",
-        url: "https://server8.mp3quran.net/afs/Ruqyah.mp3"
+        name: "سورة البقرة - مشاري العفاسي",
+        url: "https://server8.mp3quran.net/afs/002.mp3"
       },
       maher: {
         name: "سورة البقرة - ماهر المعيقلي",
@@ -362,10 +367,10 @@
     };
 
     var STORAGE_KEYS = {
-      START_TIME: "tv_ruqyah_start_v3",
-      END_TIME: "tv_ruqyah_end_v3",
-      SCHEDULE_ENABLED: "tv_ruqyah_schedule_v3",
-      SELECTED_QARI: "tv_ruqyah_qari_v3",
+      START_TIME: "tv_ruqyah_start_v4",
+      END_TIME: "tv_ruqyah_end_v4",
+      SCHEDULE_ENABLED: "tv_ruqyah_schedule_v4",
+      SELECTED_QARI: "tv_ruqyah_qari_v4",
       CACHED_PRAYERS: "tv_cached_prayers_data"
     };
 
@@ -386,7 +391,6 @@
     var lastAdhanMinute = "";
     var isPlayingState = false;
 
-    // إنشاء كائن الصوت برمجياً لضمان التحديث النظيف عند تغيير القارئ
     var ruqyahAudio = new Audio();
     ruqyahAudio.loop = true;
 
@@ -405,7 +409,7 @@
     }
 
     function setAudioSourceByKey(qariKey) {
-      var item = QARI_LIST[qariKey] || QARI_LIST.afasy;
+      var item = QARI_LIST[qariKey] || QARI_LIST.afasy_ruqyah;
       ruqyahAudio.pause();
       ruqyahAudio.src = item.url;
       ruqyahAudio.load();
@@ -633,7 +637,7 @@
 
     function playRuqyah() {
       if (isAdhanPlaying) return;
-      var item = QARI_LIST[qariSelect.value] || QARI_LIST.afasy;
+      var item = QARI_LIST[qariSelect.value] || QARI_LIST.afasy_ruqyah;
       isPlayingState = true;
       statusDot.className = "status-dot playing";
       statusText.innerHTML = "تعمل الآن: " + item.name;
@@ -655,7 +659,7 @@
     function pauseRuqyah() {
       isPlayingState = false;
       ruqyahAudio.pause();
-      var item = QARI_LIST[qariSelect.value] || QARI_LIST.afasy;
+      var item = QARI_LIST[qariSelect.value] || QARI_LIST.afasy_ruqyah;
       statusDot.className = "status-dot";
       statusText.innerHTML = "متوقفة (" + item.name + ")";
       playPauseBtn.innerHTML = "تشغيل الصوت";
