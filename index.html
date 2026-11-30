@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>مواقيت الصلاة والرقية - المدينة المنورة</title>
+<title>مواقيت الصلاة والرقية والطقس - المدينة المنورة</title>
 <style>
   * {
     box-sizing: border-box;
@@ -38,10 +38,11 @@
   .title-box {
     display: flex;
     align-items: center;
-    gap: 1.5vw;
+    gap: 1.2vw;
+    flex-wrap: wrap;
   }
   .main-title {
-    font-size: 2.3vw;
+    font-size: 2.2vw;
     font-weight: 700;
     color: #eab308;
   }
@@ -49,13 +50,30 @@
     background-color: #162033;
     border: 1px solid #2a3954;
     color: #94a3b8;
-    font-size: 1.05vw;
-    padding: 0.5vh 1.2vw;
+    font-size: 1.0vw;
+    padding: 0.5vh 1.1vw;
     border-radius: 6px;
   }
   .status-badge.online {
     color: #cbd5e1;
     border-color: #334155;
+  }
+  .weather-badge {
+    background-color: #132238;
+    border: 1px solid #2b456b;
+    color: #f8fafc;
+    font-size: 1.15vw;
+    font-weight: 600;
+    padding: 0.5vh 1.2vw;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 0.5vw;
+  }
+  .weather-temp {
+    color: #38bdf8;
+    font-weight: 700;
+    direction: ltr;
   }
   .date-box {
     text-align: left;
@@ -281,6 +299,11 @@
   <div class="header">
     <div class="title-box">
       <div class="main-title">المدينة المنورة — تقويم أم القرى</div>
+      <div class="weather-badge" id="weatherBadge">
+        <span id="weatherIcon">☀️</span>
+        <span class="weather-temp" id="weatherTemp">--°C</span>
+        <span id="weatherDesc">جاري جلب الطقس...</span>
+      </div>
       <div class="status-badge" id="syncStatus">جاري التحديث...</div>
     </div>
     <div class="date-box">
@@ -477,6 +500,44 @@
   var endTimeInput = document.getElementById("endTimeInput");
   var toggleScheduleBtn = document.getElementById("toggleScheduleBtn");
   var manualPlayBtn = document.getElementById("manualPlayBtn");
+
+  // ترجمة رموز الطقس القياسية (WMO) إلى العربية
+  function getWeatherDetails(code, isDay) {
+    if (code === 0) return { desc: "صافي", icon: isDay ? "☀️" : "🌙" };
+    if (code === 1) return { desc: "صافي غالباً", icon: isDay ? "🌤️" : "🌙" };
+    if (code === 2) return { desc: "غائم جزئياً", icon: "⛅" };
+    if (code === 3) return { desc: "غائم كلياً", icon: "☁️" };
+    if (code === 45 || code === 48) return { desc: "ضباب / غبار خفيف", icon: "🌫️" };
+    if (code >= 51 && code <= 67) return { desc: "أمطار خفيفة", icon: "🌦️" };
+    if (code >= 80 && code <= 82) return { desc: "زخات مطر", icon: "🌧️" };
+    if (code >= 95) return { desc: "عواصف رعدية", icon: "⛈️" };
+    return { desc: "معتدل", icon: isDay ? "☀️" : "🌙" };
+  }
+
+  // جلب طقس المدينة المنورة (24.4672, 39.6111) من Open-Meteo
+  function fetchWeather() {
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true";
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState === 4 && xhr.status === 200) {
+        try {
+          var res = JSON.parse(xhr.responseText);
+          if (res && res.current_weather) {
+            var temp = Math.round(res.current_weather.temperature);
+            var code = res.current_weather.weathercode;
+            var isDay = res.current_weather.is_day === 1;
+            var info = getWeatherDetails(code, isDay);
+
+            document.getElementById("weatherIcon").innerHTML = info.icon;
+            document.getElementById("weatherTemp").innerHTML = temp + "°C";
+            document.getElementById("weatherDesc").innerHTML = info.desc;
+          }
+        } catch (e) {}
+      }
+    };
+    xhr.send();
+  }
 
   // استرجاع الإعدادات المحفوظة
   function loadSettings() {
@@ -691,7 +752,6 @@
     if (startMin < endMin) {
       return nowMinutes >= startMin && nowMinutes < endMin;
     } else {
-      // في حال امتداد الجدولة لما بعد منتصف الليل
       return nowMinutes >= startMin || nowMinutes < endMin;
     }
   }
@@ -731,7 +791,6 @@
       var pParts = prayerTimes[pKey].split(":");
       var pSec = parseInt(pParts[0], 10) * 3600 + parseInt(pParts[1], 10) * 60;
       var diffSincePrayer = nowTotalSeconds - pSec;
-      // إظهار إشعار الصلاة لمدة 30 دقيقة (1800 ثانية)
       if (diffSincePrayer >= 0 && diffSincePrayer < 1800) {
         activeAlertPrayer = pKey;
         break;
@@ -827,7 +886,6 @@
   });
 
   manualPlayBtn.addEventListener("click", function() {
-    // تشغيل الفيديو الصامت مع أول ضغطة لرفع قيود التشغيل التلقائي
     var vid = document.getElementById("keepAwakeVideo");
     if (vid) {
       try { vid.play(); } catch (e) {}
@@ -848,6 +906,8 @@
   // بدء التشغيل
   loadSettings();
   renderPrayerCards();
+  fetchWeather();
+  setInterval(fetchWeather, 1800000); // تحديث الطقس كل 30 دقيقة
   tick();
   setInterval(tick, 1000);
 })();
