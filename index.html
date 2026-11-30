@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مواقيت الصلاة والرقية الشرعية - المدينة المنورة</title>
   <style>
     * {
@@ -19,7 +19,8 @@
       height: 100%;
       background-color: #0b1320;
       color: #f8fafc;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
     }
 
     .container {
@@ -30,10 +31,11 @@
       -webkit-justify-content: space-between;
       justify-content: space-between;
       width: 100%;
-      height: 100%;
+      min-height: 100%;
       padding: 2% 3%;
     }
 
+    /* الشريط العلوي */
     .header {
       display: -webkit-flex;
       display: flex;
@@ -45,26 +47,63 @@
       padding-bottom: 1.2%;
     }
 
+    .city-group {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
     .city-badge {
-      font-size: 24px;
-      font-size: 1.9vw;
+      font-size: clamp(18px, 1.9vw, 32px);
       font-weight: bold;
       color: #d4af37;
     }
 
+    .net-badge {
+      font-size: clamp(11px, 0.9vw, 15px);
+      padding: 4px 10px;
+      border-radius: 8px;
+      margin-right: 12px;
+      background-color: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+    }
+
+    .net-badge.offline {
+      background-color: #451a1a;
+      color: #fca5a5;
+      border-color: #dc2626;
+    }
+
     .date-box {
       text-align: left;
-      font-size: 18px;
-      font-size: 1.35vw;
+      font-size: clamp(14px, 1.35vw, 22px);
       color: #94a3b8;
       line-height: 1.5;
     }
 
-    .date-box span {
+    .date-box .weekday {
       color: #ffffff;
       font-weight: bold;
+      margin-left: 6px;
     }
 
+    /* شريط تنبيه دخول وقت الصلاة (يظهر لمدة نصف ساعة) */
+    .prayer-alert-banner {
+      display: none;
+      background-color: #d4af37;
+      color: #0b1320;
+      text-align: center;
+      padding: 1.2% 2%;
+      border-radius: 14px;
+      font-size: clamp(20px, 2.3vw, 38px);
+      font-weight: bold;
+      border: 2px solid #ffffff;
+      margin: 1% 0;
+    }
+
+    /* القسم الأوسط: الساعة والعد التنازلي */
     .main-clock-area {
       display: -webkit-flex;
       display: flex;
@@ -75,20 +114,19 @@
       background-color: #131f33;
       border: 2px solid #3b3522;
       border-radius: 16px;
-      padding: 2.5% 2%;
+      padding: 2.2% 2%;
+      margin: 1% 0;
     }
 
     .digital-clock {
-      font-size: 72px;
-      font-size: 6.2vw;
+      font-size: clamp(38px, 6.2vw, 105px);
       font-weight: bold;
       letter-spacing: 2px;
       color: #ffffff;
     }
 
     .digital-clock small {
-      font-size: 26px;
-      font-size: 2vw;
+      font-size: clamp(18px, 2vw, 34px);
       color: #d4af37;
       margin-right: 8px;
     }
@@ -102,25 +140,25 @@
     }
 
     .next-prayer-title {
-      font-size: 18px;
-      font-size: 1.4vw;
+      font-size: clamp(15px, 1.4vw, 24px);
       color: #d4af37;
       margin-bottom: 6px;
     }
 
     .next-prayer-countdown {
-      font-size: 38px;
-      font-size: 3.1vw;
+      font-size: clamp(24px, 3.1vw, 52px);
       font-weight: bold;
       color: #ffffff;
     }
 
+    /* بطاقات الصلوات */
     .prayers-row {
       display: -webkit-flex;
       display: flex;
       -webkit-justify-content: space-between;
       justify-content: space-between;
       width: 100%;
+      margin: 1% 0;
     }
 
     .prayer-card {
@@ -137,25 +175,30 @@
       border-color: #d4af37;
     }
 
+    .prayer-card.now-entered {
+      background-color: #3b2f10;
+      border-color: #facc15;
+    }
+
     .prayer-name {
-      font-size: 20px;
-      font-size: 1.5vw;
+      font-size: clamp(15px, 1.5vw, 26px);
       color: #94a3b8;
       margin-bottom: 8px;
     }
 
-    .prayer-card.active .prayer-name {
+    .prayer-card.active .prayer-name,
+    .prayer-card.now-entered .prayer-name {
       color: #d4af37;
       font-weight: bold;
     }
 
     .prayer-time {
-      font-size: 26px;
-      font-size: 2.1vw;
+      font-size: clamp(18px, 2.1vw, 36px);
       font-weight: bold;
       color: #ffffff;
     }
 
+    /* لوحة الرقية وسورة البقرة */
     .ruqyah-panel {
       background-color: #131f33;
       border-radius: 14px;
@@ -167,6 +210,7 @@
       -webkit-align-items: center;
       align-items: center;
       border: 1px solid #1e293b;
+      margin-top: 1%;
     }
 
     .ruqyah-info {
@@ -182,22 +226,26 @@
       border-radius: 50%;
       background-color: #64748b;
       margin-left: 12px;
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
     }
 
     .status-dot.playing {
       background-color: #10b981;
     }
 
+    .status-dot.warning {
+      background-color: #f59e0b;
+    }
+
     .ruqyah-title {
-      font-size: 17px;
-      font-size: 1.3vw;
+      font-size: clamp(14px, 1.3vw, 22px);
       font-weight: bold;
       color: #ffffff;
     }
 
     .ruqyah-sub {
-      font-size: 13px;
-      font-size: 0.95vw;
+      font-size: clamp(12px, 0.95vw, 16px);
       color: #94a3b8;
       margin-top: 3px;
     }
@@ -217,8 +265,7 @@
       background-color: #0b1320;
       padding: 6px 10px;
       border-radius: 10px;
-      font-size: 13px;
-      font-size: 1vw;
+      font-size: clamp(12px, 1vw, 16px);
       margin-left: 8px;
     }
 
@@ -233,8 +280,7 @@
       border: 1px solid #475569;
       padding: 5px 6px;
       border-radius: 6px;
-      font-size: 13px;
-      font-size: 1vw;
+      font-size: clamp(12px, 1vw, 16px);
     }
 
     button {
@@ -243,8 +289,7 @@
       border: 2px solid transparent;
       padding: 8px 14px;
       border-radius: 10px;
-      font-size: 14px;
-      font-size: 1.05vw;
+      font-size: clamp(13px, 1.05vw, 17px);
       font-weight: bold;
       cursor: pointer;
       margin-right: 6px;
@@ -270,37 +315,45 @@
 </head>
 <body>
 
-  <div class="container">
-    <div class="header">
-      <div class="city-badge">المدينة المنورة — تقويم أم القرى</div>
+  <main class="container">
+    <header class="header">
+      <div class="city-group">
+        <div class="city-badge">المدينة المنورة — تقويم أم القرى</div>
+        <div class="net-badge" id="netStatusBadge">جاري الاتصال...</div>
+      </div>
       <div class="date-box">
         <div id="hijriDate">جاري تحميل التاريخ الهجري...</div>
         <div id="gregorianDate">جاري تحميل التاريخ الميلادي...</div>
       </div>
-    </div>
+    </header>
 
-    <div class="main-clock-area">
-      <div class="digital-clock" id="clockDisplay">00:00:00</div>
+    <!-- رسالة دخول وقت الصلاة لمدة نصف ساعة -->
+    <div class="prayer-alert-banner" id="prayerAlertBanner" role="status" aria-live="polite"></div>
+
+    <section class="main-clock-area">
+      <div class="digital-clock" id="clockDisplay">
+        <span id="clockDigits">00:00:00</span><small id="clockAmPm">ص</small>
+      </div>
       <div class="next-prayer-box">
         <div class="next-prayer-title" id="nextPrayerLabel">المتبقي للصلاة القادمة</div>
         <div class="next-prayer-countdown" id="countdownDisplay">--:--:--</div>
       </div>
-    </div>
+    </section>
 
-    <div class="prayers-row" id="prayersGrid"></div>
+    <section class="prayers-row" id="prayersGrid"></section>
 
-    <div class="ruqyah-panel">
+    <section class="ruqyah-panel">
       <div class="ruqyah-info">
         <div class="status-dot" id="statusDot"></div>
         <div>
-          <div class="ruqyah-title">سورة البقرة + الرقية الشرعية</div>
-          <div class="ruqyah-sub" id="ruqyahStatusText">متوقفة حالياً — تتوقف مؤقتاً أثناء الأذان</div>
+          <div class="ruqyah-title">سورة البقرة (بصوت الشيخ) + الرقية الشرعية</div>
+          <div class="ruqyah-sub" id="ruqyahStatusText">متوقفة حالياً</div>
         </div>
       </div>
 
       <div class="controls-group">
         <div class="schedule-inputs">
-          <label>الشيخ:</label>
+          <label for="qariSelect">الشيخ:</label>
           <select id="qariSelect">
             <option value="afasy">مشاري العفاسي</option>
             <option value="maher">ماهر المعيقلي</option>
@@ -310,82 +363,124 @@
             <option value="qatami">ناصر القطامي</option>
           </select>
 
-          <label>من:</label>
+          <label for="startTimeInput">من:</label>
           <input type="time" id="startTimeInput" value="07:00" />
-          <label>إلى:</label>
+          <label for="endTimeInput">إلى:</label>
           <input type="time" id="endTimeInput" value="12:00" />
           <button type="button" class="secondary" id="toggleScheduleBtn">الجدولة: مفعّلة</button>
           <span class="saved-badge" id="savedBadge">✓ تم الحفظ</span>
         </div>
 
         <button type="button" id="playPauseBtn">تشغيل الصوت</button>
-        <button type="button" class="secondary" id="testAdhanBtn">تجربة الأذان</button>
       </div>
-    </div>
-  </div>
-
-  <!-- مشغل الأذان -->
-  <audio id="adhanAudio" preload="auto">
-    <source src="https://www.islamcan.com/audio/adhan/azan1.mp3" type="audio/mpeg" />
-  </audio>
+    </section>
+  </main>
 
   <script>
     var CITY = "Medina";
     var COUNTRY = "Saudi Arabia";
     var METHOD = 4;
+    var SAUDI_OFFSET_MINUTES = 180; // UTC+3 (توقيت المدينة المنورة الثابت)
 
-    // قائمة المشايخ: كل شيخ يبدأ بسورة البقرة ثم ينتقل تلقائياً إلى الرقية الشرعية
     var QARI_PLAYLISTS = {
       afasy: {
         name: "مشاري العفاسي",
         tracks: [
-          { title: "سورة البقرة", url: "https://server8.mp3quran.net/afs/002.mp3" },
-          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+          {
+            title: "سورة البقرة",
+            url: "https://server8.mp3quran.net/afs/002.mp3",
+            fallbackUrl: "https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/002.mp3"
+          },
+          {
+            title: "الرقية الشرعية",
+            url: "https://media.islamway.net/several/254/01.mp3",
+            fallbackUrl: "https://server8.mp3quran.net/afs/001.mp3"
+          }
         ]
       },
       maher: {
         name: "ماهر المعيقلي",
         tracks: [
-          { title: "سورة البقرة", url: "https://server12.mp3quran.net/maher/002.mp3" },
-          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+          {
+            title: "سورة البقرة",
+            url: "https://server12.mp3quran.net/maher/002.mp3",
+            fallbackUrl: "https://download.quranicaudio.com/quran/maher_almuaiqly/002.mp3"
+          },
+          {
+            title: "الرقية الشرعية",
+            url: "https://media.islamway.net/several/254/01.mp3",
+            fallbackUrl: "https://server12.mp3quran.net/maher/001.mp3"
+          }
         ]
       },
       ghamdi: {
         name: "سعد الغامدي",
         tracks: [
-          { title: "سورة البقرة", url: "https://server7.mp3quran.net/s_gmd/002.mp3" },
-          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+          {
+            title: "سورة البقرة",
+            url: "https://server7.mp3quran.net/s_gmd/002.mp3",
+            fallbackUrl: "https://download.quranicaudio.com/quran/sa3d_al-ghaamidi/complete/002.mp3"
+          },
+          {
+            title: "الرقية الشرعية",
+            url: "https://media.islamway.net/several/254/01.mp3",
+            fallbackUrl: "https://server7.mp3quran.net/s_gmd/001.mp3"
+          }
         ]
       },
       ajmi: {
         name: "أحمد العجمي",
         tracks: [
-          { title: "سورة البقرة", url: "https://server10.mp3quran.net/ajm/002.mp3" },
-          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+          {
+            title: "سورة البقرة",
+            url: "https://server10.mp3quran.net/ajm/002.mp3",
+            fallbackUrl: "https://download.quranicaudio.com/quran/ahmed_ibn_ali_al-ajamy/002.mp3"
+          },
+          {
+            title: "الرقية الشرعية",
+            url: "https://media.islamway.net/several/254/01.mp3",
+            fallbackUrl: "https://server10.mp3quran.net/ajm/001.mp3"
+          }
         ]
       },
       dosari: {
         name: "ياسر الدوسري",
         tracks: [
-          { title: "سورة البقرة", url: "https://server11.mp3quran.net/yasser/002.mp3" },
-          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+          {
+            title: "سورة البقرة",
+            url: "https://server11.mp3quran.net/yasser/002.mp3",
+            fallbackUrl: "https://download.quranicaudio.com/quran/yasser_ad-dussary/002.mp3"
+          },
+          {
+            title: "الرقية الشرعية",
+            url: "https://media.islamway.net/several/254/01.mp3",
+            fallbackUrl: "https://server11.mp3quran.net/yasser/001.mp3"
+          }
         ]
       },
       qatami: {
         name: "ناصر القطامي",
         tracks: [
-          { title: "سورة البقرة", url: "https://server6.mp3quran.net/qtm/002.mp3" },
-          { title: "الرقية الشرعية", url: "https://media.islamway.net/several/254/01.mp3" }
+          {
+            title: "سورة البقرة",
+            url: "https://server6.mp3quran.net/qtm/002.mp3",
+            fallbackUrl: "https://download.quranicaudio.com/quran/nasser_alqatami/002.mp3"
+          },
+          {
+            title: "الرقية الشرعية",
+            url: "https://media.islamway.net/several/254/01.mp3",
+            fallbackUrl: "https://server6.mp3quran.net/qtm/001.mp3"
+          }
         ]
       }
     };
 
     var STORAGE_KEYS = {
-      START_TIME: "tv_ruqyah_start_v5",
-      END_TIME: "tv_ruqyah_end_v5",
-      SCHEDULE_ENABLED: "tv_ruqyah_schedule_v5",
-      SELECTED_QARI: "tv_ruqyah_qari_v5",
-      CACHED_PRAYERS: "tv_cached_prayers_data"
+      START_TIME: "tv_ruqyah_start_v8",
+      END_TIME: "tv_ruqyah_end_v8",
+      SCHEDULE_ENABLED: "tv_ruqyah_schedule_v8",
+      SELECTED_QARI: "tv_ruqyah_qari_v8",
+      CACHED_PRAYERS: "tv_cached_prayers_v8"
     };
 
     var PRAYER_KEYS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
@@ -398,18 +493,22 @@
       Isha: "العشاء"
     };
 
-    var prayerTimings = {};
-    var isAdhanPlaying = false;
-    var wasRuqyahPlayingBeforeAdhan = false;
-    var scheduleEnabled = true;
-    var lastAdhanMinute = "";
-    var isPlayingState = false;
-    var currentTrackIndex = 0; // 0 = سورة البقرة، 1 = الرقية الشرعية
+    var appState = {
+      prayerTimings: {},
+      scheduleEnabled: true,
+      isPlaying: false,
+      currentTrackIndex: 0,
+      usingFallbackUrl: false,
+      loadGeneration: 0,
+      lastLoadedSaudiDate: null,
+      lastFetchAttemptMs: 0,
+      autoplayBlocked: false
+    };
 
     var ruqyahAudio = new Audio();
-    ruqyahAudio.loop = false; // نتحكم بالتكرار برمجياً للتنقل بين البقرة والرقية
+    ruqyahAudio.loop = false;
 
-    var adhanAudio = document.getElementById("adhanAudio");
+    var netStatusBadge = document.getElementById("netStatusBadge");
     var statusDot = document.getElementById("statusDot");
     var statusText = document.getElementById("ruqyahStatusText");
     var playPauseBtn = document.getElementById("playPauseBtn");
@@ -418,48 +517,109 @@
     var qariSelect = document.getElementById("qariSelect");
     var toggleScheduleBtn = document.getElementById("toggleScheduleBtn");
     var savedBadge = document.getElementById("savedBadge");
+    var alertBanner = document.getElementById("prayerAlertBanner");
 
     function padZero(num) {
       return num < 10 ? "0" + num : "" + num;
+    }
+
+    // حساب التوقيت الحالي في المدينة المنورة (UTC+3) بدقة مستقلة عن ساعة الجهاز
+    function getSaudiNow() {
+      var localNow = new Date();
+      var utcMs = localNow.getTime() + (localNow.getTimezoneOffset() * 60000);
+      var saudiDate = new Date(utcMs + (SAUDI_OFFSET_MINUTES * 60000));
+
+      var y = saudiDate.getFullYear();
+      var m = padZero(saudiDate.getMonth() + 1);
+      var d = padZero(saudiDate.getDate());
+      var h = saudiDate.getHours();
+      var min = saudiDate.getMinutes();
+      var sec = saudiDate.getSeconds();
+
+      return {
+        dateStr: y + "-" + m + "-" + d,
+        hours: h,
+        minutes: min,
+        seconds: sec,
+        time24: padZero(h) + ":" + padZero(min),
+        totalSecondsToday: (h * 3600) + (min * 60) + sec
+      };
+    }
+
+    function isValidTimeFormat(val) {
+      return typeof val === "string" && /^\d{2}:\d{2}$/.test(val);
+    }
+
+    function timeToSeconds(time24) {
+      var parts = time24.split(":");
+      return (parseInt(parts[0], 10) * 3600) + (parseInt(parts[1], 10) * 60);
+    }
+
+    function setNetworkBadge(status, text) {
+      netStatusBadge.textContent = text;
+      netStatusBadge.className = (status === "offline") ? "net-badge offline" : "net-badge";
     }
 
     function getCurrentQariObj() {
       return QARI_PLAYLISTS[qariSelect.value] || QARI_PLAYLISTS.afasy;
     }
 
-    function loadTrack(qariKey, trackIdx) {
+    function loadTrack(qariKey, trackIdx, useFallback) {
       var qari = QARI_PLAYLISTS[qariKey] || QARI_PLAYLISTS.afasy;
-      currentTrackIndex = trackIdx;
-      var track = qari.tracks[currentTrackIndex];
+      appState.currentTrackIndex = trackIdx;
+      appState.usingFallbackUrl = !!useFallback;
+      appState.loadGeneration++;
+
+      var track = qari.tracks[appState.currentTrackIndex];
+      var targetUrl = (appState.usingFallbackUrl && track.fallbackUrl) ? track.fallbackUrl : track.url;
+
       ruqyahAudio.pause();
-      ruqyahAudio.src = track.url;
+      ruqyahAudio.src = targetUrl;
       ruqyahAudio.load();
+
       return { qariName: qari.name, trackTitle: track.title };
     }
 
-    // الانتقال التلقائي من سورة البقرة إلى الرقية الشرعية ثم التكرار
     ruqyahAudio.onended = function() {
       var qari = getCurrentQariObj();
-      var nextIdx = (currentTrackIndex + 1) % qari.tracks.length;
-      loadTrack(qariSelect.value, nextIdx);
-      if (isPlayingState && !isAdhanPlaying) {
+      var nextIdx = (appState.currentTrackIndex + 1) % qari.tracks.length;
+      loadTrack(qariSelect.value, nextIdx, false);
+      if (appState.isPlaying) {
         playRuqyah();
       }
     };
 
     ruqyahAudio.onerror = function() {
-      // في حال تعذر تحميل مقطع، انتقل للمقطع التالي تلقائياً
+      var genAtError = appState.loadGeneration;
       var qari = getCurrentQariObj();
-      if (currentTrackIndex === 0 && qari.tracks.length > 1) {
-        loadTrack(qariSelect.value, 1);
-        if (isPlayingState) playRuqyah();
+      var track = qari.tracks[appState.currentTrackIndex];
+
+      console.error("خطأ في تحميل الصوت:", track.url);
+
+      // 1. محاولة الرابط البديل لنفس المقطع أولاً
+      if (!appState.usingFallbackUrl && track.fallbackUrl) {
+        if (genAtError === appState.loadGeneration) {
+          loadTrack(qariSelect.value, appState.currentTrackIndex, true);
+          if (appState.isPlaying) playRuqyah();
+        }
+        return;
+      }
+
+      // 2. الانتقال للمقطع التالي في القائمة
+      if (appState.currentTrackIndex === 0 && qari.tracks.length > 1) {
+        loadTrack(qariSelect.value, 1, false);
+        if (appState.isPlaying) playRuqyah();
       } else {
-        isPlayingState = false;
-        statusDot.className = "status-dot";
-        statusText.innerHTML = "تعذر تحميل الصوت — تأكد من الاتصال بالإنترنت";
-        playPauseBtn.innerHTML = "تشغيل الصوت";
+        handleAudioFailure("تعذر تحميل الصوت — تحقق من اتصال الإنترنت");
       }
     };
+
+    function handleAudioFailure(message) {
+      appState.isPlaying = false;
+      statusDot.className = "status-dot warning";
+      statusText.textContent = message;
+      playPauseBtn.textContent = "تشغيل الصوت";
+    }
 
     function loadSavedSettings() {
       try {
@@ -468,18 +628,20 @@
         var savedScheduleState = localStorage.getItem(STORAGE_KEYS.SCHEDULE_ENABLED);
         var savedQari = localStorage.getItem(STORAGE_KEYS.SELECTED_QARI);
 
-        if (savedStart) startTimeInput.value = savedStart;
-        if (savedEnd) endTimeInput.value = savedEnd;
+        if (savedStart && isValidTimeFormat(savedStart)) startTimeInput.value = savedStart;
+        if (savedEnd && isValidTimeFormat(savedEnd)) endTimeInput.value = savedEnd;
         if (savedQari && QARI_PLAYLISTS[savedQari]) {
           qariSelect.value = savedQari;
         }
         if (savedScheduleState !== null) {
-          scheduleEnabled = (savedScheduleState === "true");
+          appState.scheduleEnabled = (savedScheduleState === "true");
         }
-      } catch (e) {}
+      } catch (error) {
+        console.error("فشل قراءة الإعدادات المحفوظة:", error);
+      }
 
-      var info = loadTrack(qariSelect.value, 0);
-      statusText.innerHTML = "جاهز: " + info.trackTitle + " - " + info.qariName;
+      var info = loadTrack(qariSelect.value, 0, false);
+      statusText.textContent = "جاهز: " + info.trackTitle + " — " + info.qariName;
       updateScheduleBtnUI();
     }
 
@@ -488,46 +650,92 @@
         localStorage.setItem(STORAGE_KEYS.START_TIME, startTimeInput.value);
         localStorage.setItem(STORAGE_KEYS.END_TIME, endTimeInput.value);
         localStorage.setItem(STORAGE_KEYS.SELECTED_QARI, qariSelect.value);
-        localStorage.setItem(STORAGE_KEYS.SCHEDULE_ENABLED, scheduleEnabled ? "true" : "false");
+        localStorage.setItem(STORAGE_KEYS.SCHEDULE_ENABLED, appState.scheduleEnabled ? "true" : "false");
 
         savedBadge.style.display = "inline";
         setTimeout(function() {
           savedBadge.style.display = "none";
         }, 2000);
-      } catch (e) {}
+      } catch (error) {
+        console.error("فشل حفظ الإعدادات:", error);
+      }
     }
 
     function updateScheduleBtnUI() {
-      toggleScheduleBtn.innerHTML = scheduleEnabled ? "الجدولة: مفعّلة" : "الجدولة: متوقفة";
+      toggleScheduleBtn.textContent = appState.scheduleEnabled ? "الجدولة: مفعّلة" : "الجدولة: متوقفة";
     }
 
-    function fetchPrayerTimes() {
+    function loadCachedPrayerTimes(todaySaudiDate) {
       try {
-        var cached = localStorage.getItem(STORAGE_KEYS.CACHED_PRAYERS);
-        if (cached) {
-          applyPrayerData(JSON.parse(cached));
+        var raw = localStorage.getItem(STORAGE_KEYS.CACHED_PRAYERS);
+        if (!raw) return false;
+
+        var cachedObj = JSON.parse(raw);
+        if (!cachedObj || !cachedObj.data) return false;
+
+        var isToday = (cachedObj.saudiDate === todaySaudiDate);
+        applyPrayerData(cachedObj.data);
+
+        if (isToday) {
+          appState.lastLoadedSaudiDate = todaySaudiDate;
+          setNetworkBadge("online", "بيانات اليوم محمّلة");
+          return true;
+        } else {
+          setNetworkBadge("offline", "بيانات قديمة (" + cachedObj.saudiDate + ") — جاري التحديث");
+          return false;
         }
-      } catch (e) {}
+      } catch (error) {
+        console.error("فشل قراءة المواقيت المخزنة:", error);
+        return false;
+      }
+    }
+
+    function fetchPrayerTimes(todaySaudiDate) {
+      appState.lastFetchAttemptMs = new Date().getTime();
 
       var xhr = new XMLHttpRequest();
-      var url = "https://api.aladhan.com/v1/timingsByCity?city=" + CITY + "&country=" + COUNTRY + "&method=" + METHOD;
+      var url = "https://api.aladhan.com/v1/timingsByCity?city=" + CITY + "&country=" + COUNTRY + "&method=" + METHOD + "&_t=" + appState.lastFetchAttemptMs;
       xhr.open("GET", url, true);
+      xhr.timeout = 10000;
+
       xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4 && xhr.status === 200) {
-          try {
-            var json = JSON.parse(xhr.responseText);
-            if (json.code === 200) {
-              localStorage.setItem(STORAGE_KEYS.CACHED_PRAYERS, JSON.stringify(json.data));
-              applyPrayerData(json.data);
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200) {
+            try {
+              var json = JSON.parse(xhr.responseText);
+              if (json && json.code === 200 && json.data && json.data.timings) {
+                applyPrayerData(json.data);
+                appState.lastLoadedSaudiDate = todaySaudiDate;
+                localStorage.setItem(STORAGE_KEYS.CACHED_PRAYERS, JSON.stringify({
+                  saudiDate: todaySaudiDate,
+                  data: json.data
+                }));
+                setNetworkBadge("online", "متصل — محدث لليوم");
+                return;
+              }
+            } catch (error) {
+              console.error("استجابة API غير صالحة:", error);
             }
-          } catch (e) {}
+          }
+          setNetworkBadge("offline", "تعذر التحديث — وضع عدم الاتصال");
         }
       };
+
+      xhr.ontimeout = function() {
+        console.error("انتهت مهلة الاتصال بخادم المواقيت");
+        setNetworkBadge("offline", "بطء الاتصال — وضع عدم الاتصال");
+      };
+
+      xhr.onerror = function() {
+        console.error("خطأ في الشبكة أثناء جلب المواقيت");
+        setNetworkBadge("offline", "لا يوجد إنترنت");
+      };
+
       xhr.send();
     }
 
     function applyPrayerData(data) {
-      prayerTimings = {
+      var parsedTimings = {
         Fajr: data.timings.Fajr.split(" ")[0],
         Sunrise: data.timings.Sunrise.split(" ")[0],
         Dhuhr: data.timings.Dhuhr.split(" ")[0],
@@ -536,10 +744,28 @@
         Isha: data.timings.Isha.split(" ")[0]
       };
 
+      for (var i = 0; i < PRAYER_KEYS.length; i++) {
+        var key = PRAYER_KEYS[i];
+        if (!isValidTimeFormat(parsedTimings[key])) {
+          throw new Error("صيغة وقت غير صالحة للصلاة: " + key);
+        }
+      }
+
+      appState.prayerTimings = parsedTimings;
+
+      // تحديث التاريخ الهجري والميلادي بأمان عبر DOM
       var hijri = data.date.hijri;
       var greg = data.date.gregorian;
-      document.getElementById("hijriDate").innerHTML = "<span>" + hijri.weekday.ar + "</span> " + hijri.day + " " + hijri.month.ar + " " + hijri.year + " هـ";
-      document.getElementById("gregorianDate").innerHTML = greg.day + " " + greg.month.en + " " + greg.year + " م";
+
+      var hijriEl = document.getElementById("hijriDate");
+      hijriEl.textContent = "";
+      var weekdaySpan = document.createElement("span");
+      weekdaySpan.className = "weekday";
+      weekdaySpan.textContent = hijri.weekday.ar;
+      hijriEl.appendChild(weekdaySpan);
+      hijriEl.appendChild(document.createTextNode(hijri.day + " " + hijri.month.ar + " " + hijri.year + " هـ"));
+
+      document.getElementById("gregorianDate").textContent = greg.day + " " + greg.month.en + " " + greg.year + " م";
 
       renderPrayerCards();
     }
@@ -556,190 +782,205 @@
 
     function renderPrayerCards() {
       var grid = document.getElementById("prayersGrid");
-      var html = "";
+      grid.textContent = "";
+
       for (var i = 0; i < PRAYER_KEYS.length; i++) {
         var key = PRAYER_KEYS[i];
-        html += '<div class="prayer-card" id="card-' + key + '">' +
-                  '<div class="prayer-name">' + PRAYER_NAMES_AR[key] + '</div>' +
-                  '<div class="prayer-time">' + format12Hour(prayerTimings[key]) + '</div>' +
-                '</div>';
+        var card = document.createElement("div");
+        card.className = "prayer-card";
+        card.id = "card-" + key;
+
+        var nameDiv = document.createElement("div");
+        nameDiv.className = "prayer-name";
+        nameDiv.textContent = PRAYER_NAMES_AR[key];
+
+        var timeDiv = document.createElement("div");
+        timeDiv.className = "prayer-time";
+        timeDiv.textContent = format12Hour(appState.prayerTimings[key]);
+
+        card.appendChild(nameDiv);
+        card.appendChild(timeDiv);
+        grid.appendChild(card);
       }
-      grid.innerHTML = html;
     }
 
-    function updateTick() {
-      var now = new Date();
-      var hours = now.getHours();
-      var minutes = padZero(now.getMinutes());
-      var seconds = padZero(now.getSeconds());
-      var ampm = hours >= 12 ? "م" : "ص";
-      var h12 = hours % 12;
+    function updateClockUI(saudiNow) {
+      var ampm = saudiNow.hours >= 12 ? "م" : "ص";
+      var h12 = saudiNow.hours % 12;
       if (h12 === 0) h12 = 12;
 
-      document.getElementById("clockDisplay").innerHTML = padZero(h12) + ":" + minutes + ":" + seconds + "<small>" + ampm + "</small>";
-
-      var current24 = padZero(hours) + ":" + minutes;
-
-      if (current24 === "00:01" && seconds === "00") {
-        fetchPrayerTimes();
-      }
-
-      if (prayerTimings.Fajr) {
-        updateNextPrayer(now);
-        checkAdhanTrigger(current24);
-      }
-
-      checkRuqyahSchedule(current24);
+      document.getElementById("clockDigits").textContent = padZero(h12) + ":" + padZero(saudiNow.minutes) + ":" + padZero(saudiNow.seconds);
+      document.getElementById("clockAmPm").textContent = ampm;
     }
 
-    function updateNextPrayer(now) {
-      var order = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
-      var nextKey = null;
-      var nextDate = null;
+    function refreshIfDateChangedOrRetry(saudiNow) {
+      if (appState.lastLoadedSaudiDate !== saudiNow.dateStr) {
+        var nowMs = new Date().getTime();
+        // إعادة المحاولة كل 60 ثانية إذا لم تُحمّل بيانات اليوم الجديد بعد
+        if (nowMs - appState.lastFetchAttemptMs > 60000) {
+          fetchPrayerTimes(saudiNow.dateStr);
+        }
+      }
+    }
 
-      for (var i = 0; i < order.length; i++) {
-        var key = order[i];
-        var parts = prayerTimings[key].split(":");
-        var pDate = new Date(now.getTime());
-        pDate.setHours(parseInt(parts[0], 10), parseInt(parts[1], 10), 0, 0);
-        if (pDate > now) {
+    function updatePrayerStatusAndBanner(saudiNow) {
+      var fardPrayers = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+      var enteredPrayerKey = null;
+      var nextKey = null;
+      var remainingSeconds = 0;
+
+      // 1. فحص دخول وقت الصلاة خلال آخر 30 دقيقة (1800 ثانية)
+      for (var k = 0; k < fardPrayers.length; k++) {
+        var pKey = fardPrayers[k];
+        var pSec = timeToSeconds(appState.prayerTimings[pKey]);
+        var elapsedSec = saudiNow.totalSecondsToday - pSec;
+        if (elapsedSec >= 0 && elapsedSec < 1800) {
+          enteredPrayerKey = pKey;
+          break;
+        }
+      }
+
+      // 2. حساب الصلاة القادمة بالثواني
+      for (var i = 0; i < fardPrayers.length; i++) {
+        var key = fardPrayers[i];
+        var targetSec = timeToSeconds(appState.prayerTimings[key]);
+        if (targetSec > saudiNow.totalSecondsToday) {
           nextKey = key;
-          nextDate = pDate;
+          remainingSeconds = targetSec - saudiNow.totalSecondsToday;
           break;
         }
       }
 
       if (!nextKey) {
         nextKey = "Fajr";
-        var fParts = prayerTimings["Fajr"].split(":");
-        nextDate = new Date(now.getTime());
-        nextDate.setDate(nextDate.getDate() + 1);
-        nextDate.setHours(parseInt(fParts[0], 10), parseInt(fParts[1], 10), 0, 0);
+        var fajrSec = timeToSeconds(appState.prayerTimings["Fajr"]);
+        remainingSeconds = (86400 - saudiNow.totalSecondsToday) + fajrSec;
       }
 
+      // تحديث البطاقات
       var cards = document.getElementsByClassName("prayer-card");
       for (var j = 0; j < cards.length; j++) {
         cards[j].className = "prayer-card";
       }
+
+      if (enteredPrayerKey) {
+        alertBanner.style.display = "block";
+        alertBanner.textContent = "دخل الآن وقت صلاة " + PRAYER_NAMES_AR[enteredPrayerKey];
+        var enteredCard = document.getElementById("card-" + enteredPrayerKey);
+        if (enteredCard) enteredCard.className = "prayer-card now-entered";
+      } else {
+        alertBanner.style.display = "none";
+      }
+
       var activeCard = document.getElementById("card-" + nextKey);
-      if (activeCard) {
+      if (activeCard && nextKey !== enteredPrayerKey) {
         activeCard.className = "prayer-card active";
       }
 
-      var diff = nextDate.getTime() - now.getTime();
-      var diffH = padZero(Math.floor(diff / 3600000));
-      var diffM = padZero(Math.floor((diff % 3600000) / 60000));
-      var diffS = padZero(Math.floor((diff % 60000) / 1000));
+      var diffH = padZero(Math.floor(remainingSeconds / 3600));
+      var diffM = padZero(Math.floor((remainingSeconds % 3600) / 60));
+      var diffS = padZero(remainingSeconds % 60);
 
-      document.getElementById("nextPrayerLabel").innerHTML = "المتبقي لصلاة " + PRAYER_NAMES_AR[nextKey];
-      document.getElementById("countdownDisplay").innerHTML = diffH + ":" + diffM + ":" + diffS;
+      document.getElementById("nextPrayerLabel").textContent = "المتبقي لصلاة " + PRAYER_NAMES_AR[nextKey];
+      document.getElementById("countdownDisplay").textContent = diffH + ":" + diffM + ":" + diffS;
     }
-
-    function checkAdhanTrigger(current24) {
-      if (lastAdhanMinute === current24) return;
-      var adhanPrayers = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
-      for (var i = 0; i < adhanPrayers.length; i++) {
-        var key = adhanPrayers[i];
-        if (prayerTimings[key] === current24) {
-          lastAdhanMinute = current24;
-          triggerAdhan();
-          break;
-        }
-      }
-    }
-
-    function triggerAdhan() {
-      isAdhanPlaying = true;
-      wasRuqyahPlayingBeforeAdhan = isPlayingState;
-      if (wasRuqyahPlayingBeforeAdhan) {
-        ruqyahAudio.pause();
-        statusText.innerHTML = "متوقفة مؤقتاً لرفع الأذان...";
-      }
-      try {
-        adhanAudio.currentTime = 0;
-        var p = adhanAudio.play();
-        if (p && p.catch) {
-          p.catch(function() {
-            statusText.innerHTML = "اضغط موافق في أي مكان لتفعيل الصوت";
-          });
-        }
-      } catch (e) {}
-    }
-
-    adhanAudio.onended = function() {
-      isAdhanPlaying = false;
-      if (wasRuqyahPlayingBeforeAdhan) {
-        playRuqyah();
-      }
-    };
 
     function playRuqyah() {
-      if (isAdhanPlaying) return;
       var qari = getCurrentQariObj();
-      var track = qari.tracks[currentTrackIndex];
-      isPlayingState = true;
-      statusDot.className = "status-dot playing";
-      statusText.innerHTML = "يعمل الآن: " + track.title + " — " + qari.name;
-      playPauseBtn.innerHTML = "إيقاف الصوت";
+      var track = qari.tracks[appState.currentTrackIndex];
 
       try {
         var p = ruqyahAudio.play();
+        appState.isPlaying = true;
+        appState.autoplayBlocked = false;
+        statusDot.className = "status-dot playing";
+        statusText.textContent = "يعمل الآن: " + track.title + " — " + qari.name;
+        playPauseBtn.textContent = "إيقاف الصوت";
+
         if (p && p.catch) {
-          p.catch(function() {
-            isPlayingState = false;
-            statusDot.className = "status-dot";
-            statusText.innerHTML = "بانتظار السماح بالصوت من المتصفح";
-            playPauseBtn.innerHTML = "تشغيل الصوت";
+          p.catch(function(error) {
+            console.error("رفض المتصفح التشغيل التلقائي:", error);
+            appState.autoplayBlocked = true;
+            handleAudioFailure("اضغط زر (تشغيل الصوت) مرة واحدة للسماح بالصوت");
           });
         }
-      } catch (e) {}
+      } catch (error) {
+        handleAudioFailure("تعذر تشغيل الصوت — اضغط تشغيل للمحاولة");
+      }
     }
 
     function pauseRuqyah() {
-      isPlayingState = false;
+      appState.isPlaying = false;
       ruqyahAudio.pause();
       var qari = getCurrentQariObj();
       statusDot.className = "status-dot";
-      statusText.innerHTML = "متوقفة (" + qari.name + ")";
-      playPauseBtn.innerHTML = "تشغيل الصوت";
+      statusText.textContent = "متوقفة (" + qari.name + ")";
+      playPauseBtn.textContent = "تشغيل الصوت";
     }
 
-    function checkRuqyahSchedule(current24) {
-      if (!scheduleEnabled || isAdhanPlaying) return;
-      var start = startTimeInput.value;
-      var end = endTimeInput.value;
-      if (!start || !end) return;
+    function isTimeInScheduleWindow(current24, start, end) {
+      if (!isValidTimeFormat(start) || !isValidTimeFormat(end)) return false;
+      // تساوي البداية والنهاية يعني التشغيل المستمر طوال اليوم
+      if (start === end) return true;
 
-      var inWindow = (start <= end)
+      return (start < end)
         ? (current24 >= start && current24 < end)
         : (current24 >= start || current24 < end);
+    }
 
-      if (inWindow && !isPlayingState) {
+    function checkRuqyahSchedule(saudiNow) {
+      if (!appState.scheduleEnabled) return;
+
+      var inWindow = isTimeInScheduleWindow(saudiNow.time24, startTimeInput.value, endTimeInput.value);
+
+      if (inWindow && ruqyahAudio.paused && !appState.autoplayBlocked) {
         playRuqyah();
-      } else if (!inWindow && isPlayingState) {
+      } else if (!inWindow && !ruqyahAudio.paused) {
         pauseRuqyah();
       }
     }
 
+    function updateAll() {
+      var saudiNow = getSaudiNow();
+      updateClockUI(saudiNow);
+      refreshIfDateChangedOrRetry(saudiNow);
+
+      if (appState.prayerTimings.Fajr) {
+        updatePrayerStatusAndBanner(saudiNow);
+      }
+
+      checkRuqyahSchedule(saudiNow);
+    }
+
     qariSelect.onchange = function() {
-      var info = loadTrack(qariSelect.value, 0);
+      var wasRunning = appState.isPlaying;
+      var info = loadTrack(qariSelect.value, 0, false);
       saveSettings();
 
-      if (isPlayingState) {
+      if (wasRunning) {
         playRuqyah();
       } else {
-        statusText.innerHTML = "جاهز: " + info.trackTitle + " — " + info.qariName;
+        statusText.textContent = "جاهز: " + info.trackTitle + " — " + info.qariName;
       }
     };
 
-    startTimeInput.onchange = saveSettings;
-    endTimeInput.onchange = saveSettings;
+    startTimeInput.onchange = function() {
+      saveSettings();
+      if (appState.scheduleEnabled) checkRuqyahSchedule(getSaudiNow());
+    };
+
+    endTimeInput.onchange = function() {
+      saveSettings();
+      if (appState.scheduleEnabled) checkRuqyahSchedule(getSaudiNow());
+    };
 
     playPauseBtn.onclick = function() {
-      scheduleEnabled = false;
+      appState.autoplayBlocked = false;
+      appState.scheduleEnabled = false;
       updateScheduleBtnUI();
       saveSettings();
-      if (!isPlayingState) {
+
+      if (ruqyahAudio.paused) {
         playRuqyah();
       } else {
         pauseRuqyah();
@@ -747,18 +988,29 @@
     };
 
     toggleScheduleBtn.onclick = function() {
-      scheduleEnabled = !scheduleEnabled;
+      appState.scheduleEnabled = !appState.scheduleEnabled;
+      appState.autoplayBlocked = false;
       updateScheduleBtnUI();
       saveSettings();
+
+      if (appState.scheduleEnabled) {
+        checkRuqyahSchedule(getSaudiNow());
+      } else if (!ruqyahAudio.paused) {
+        pauseRuqyah();
+      }
     };
 
-    document.getElementById("testAdhanBtn").onclick = triggerAdhan;
+    // التشغيل الأولي
+    function initializeApp() {
+      var initialSaudiNow = getSaudiNow();
+      loadSavedSettings();
+      loadCachedPrayerTimes(initialSaudiNow.dateStr);
+      fetchPrayerTimes(initialSaudiNow.dateStr);
+      updateAll();
+      setInterval(updateAll, 1000);
+    }
 
-    // التشغيل الفوري
-    loadSavedSettings();
-    fetchPrayerTimes();
-    updateTick();
-    setInterval(updateTick, 1000);
+    initializeApp();
   </script>
 </body>
 </html>
