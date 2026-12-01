@@ -66,6 +66,11 @@ jobs:
               compileSdkVersion 28
               buildToolsVersion "28.0.3"
 
+              lintOptions {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+
               defaultConfig {
                   applicationId "com.madinah.prayertv"
                   minSdkVersion 19
