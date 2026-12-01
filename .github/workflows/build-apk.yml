@@ -22,17 +22,14 @@ jobs:
           java-version: '11'
           distribution: 'temurin'
 
-      - name: Setup Android SDK (API 19 & Build-Tools 30.0.3)
+      - name: Setup Android SDK (Platform 28 & Build-Tools 28.0.3)
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-19" "platforms;android-30" "build-tools;30.0.3"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-28" "build-tools;28.0.3"
 
       - name: Generate Native Android Project (Java + API 19 + BootReceiver)
         run: |
           mkdir -p app/src/main/java/com/madinah/prayertv
-          mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/res/drawable
-          mkdir -p gradle/wrapper
 
           cat << 'EOF' > settings.gradle
           rootProject.name = "MadinahTV"
@@ -46,7 +43,7 @@ jobs:
                   mavenCentral()
               }
               dependencies {
-                  classpath 'com.android.tools.build:gradle:4.2.2'
+                  classpath 'com.android.tools.build:gradle:4.1.3'
               }
           }
           allprojects {
@@ -66,8 +63,8 @@ jobs:
           apply plugin: 'com.android.application'
 
           android {
-              compileSdkVersion 30
-              buildToolsVersion "30.0.3"
+              compileSdkVersion 28
+              buildToolsVersion "28.0.3"
 
               defaultConfig {
                   applicationId "com.madinah.prayertv"
@@ -75,9 +72,6 @@ jobs:
                   targetSdkVersion 19
                   versionCode 1
                   versionName "1.0-KitKat"
-                  ndk {
-                      abiFilters 'armeabi-v7a'
-                  }
               }
 
               signingConfigs {
@@ -256,7 +250,6 @@ jobs:
 
               @Override
               public void onBackPressed() {
-                  // منع الخروج العرضي بضغطة زر الرجوع في الريموت
               }
           }
           EOF
@@ -265,11 +258,11 @@ jobs:
         run: |
           keytool -genkey -v -keystore app/release.keystore -alias madinahtv -keyalg RSA -keysize 2048 -validity 10000 -storepass madinahtv -keypass madinahtv -dname "CN=MadinahTV, OU=Home, O=Madinah, L=Madinah, S=Madinah, C=SA"
 
-      - name: Install Gradle 6.7.1 & Build APK
+      - name: Install Gradle 6.5 & Build APK
         run: |
-          wget -q https://services.gradle.org/distributions/gradle-6.7.1-bin.zip
-          unzip -q gradle-6.7.1-bin.zip
-          ./gradle-6.7.1/bin/gradle assembleRelease
+          wget -q https://services.gradle.org/distributions/gradle-6.5-bin.zip
+          unzip -q gradle-6.5-bin.zip
+          ./gradle-6.5/bin/gradle assembleRelease
           cp app/build/outputs/apk/release/app-release.apk MadinahTV-KitKat.apk
 
       - name: Publish APK to GitHub Releases
