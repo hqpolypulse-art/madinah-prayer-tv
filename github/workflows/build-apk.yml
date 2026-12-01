@@ -1,0 +1,282 @@
+name: Build MadinahTV APK for Android 4.4 KitKat
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          java-version: '11'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK (API 19 & Build-Tools 30.0.3)
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-19" "platforms;android-30" "build-tools;30.0.3"
+
+      - name: Generate Native Android Project (Java + API 19 + BootReceiver)
+        run: |
+          mkdir -p app/src/main/java/com/madinah/prayertv
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
+          mkdir -p gradle/wrapper
+
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "MadinahTV"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:4.2.2'
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx1536m
+          android.useAndroidX=false
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          apply plugin: 'com.android.application'
+
+          android {
+              compileSdkVersion 30
+              buildToolsVersion "30.0.3"
+
+              defaultConfig {
+                  applicationId "com.madinah.prayertv"
+                  minSdkVersion 19
+                  targetSdkVersion 19
+                  versionCode 1
+                  versionName "1.0-KitKat"
+                  ndk {
+                      abiFilters 'armeabi-v7a'
+                  }
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword "madinahtv"
+                      keyAlias "madinahtv"
+                      keyPassword "madinahtv"
+                      v1SigningEnabled true
+                      v2SigningEnabled false
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.release
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.madinah.prayertv">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+              <application
+                  android:allowBackup="true"
+                  android:label="MadinahTV"
+                  android:hardwareAccelerated="true"
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:launchMode="singleTask"
+                      android:screenOrientation="landscape">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <receiver
+                      android:name=".BootReceiver"
+                      android:enabled="true"
+                      android:exported="true">
+                      <intent-filter android:priority="999">
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                      </intent-filter>
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/madinah/prayertv/BootReceiver.java
+          package com.madinah.prayertv;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          public class BootReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  if (intent != null && intent.getAction() != null) {
+                      String action = intent.getAction();
+                      if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
+                          "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
+                          Intent i = new Intent(context, MainActivity.class);
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          context.startActivity(i);
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/madinah/prayertv/MainActivity.java
+          package com.madinah.prayertv;
+
+          import android.app.Activity;
+          import android.net.http.SslError;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.SslErrorHandler;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private static final String TARGET_URL = "https://hqpolypulse-art.github.io/madinah-prayer-tv/";
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  hideSystemUI();
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setLoadWithOverviewMode(true);
+                  settings.setUseWideViewPort(true);
+                  settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                      settings.setMediaPlaybackRequiresUserGesture(false);
+                  }
+
+                  webView.setWebChromeClient(new WebChromeClient());
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                          handler.proceed();
+                      }
+
+                      @Override
+                      public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                          view.postDelayed(new Runnable() {
+                              @Override
+                              public void run() {
+                                  view.loadUrl(TARGET_URL);
+                              }
+                          }, 5000);
+                      }
+                  });
+
+                  webView.loadUrl(TARGET_URL);
+              }
+
+              private void hideSystemUI() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                      getWindow().getDecorView().setSystemUiVisibility(
+                          View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                          | View.SYSTEM_UI_FLAG_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                      );
+                  }
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      hideSystemUI();
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  // منع الخروج العرضي بضغطة زر الرجوع في الريموت
+              }
+          }
+          EOF
+
+      - name: Generate Signing Keystore (v1 Compatible)
+        run: |
+          keytool -genkey -v -keystore app/release.keystore -alias madinahtv -keyalg RSA -keysize 2048 -validity 10000 -storepass madinahtv -keypass madinahtv -dname "CN=MadinahTV, OU=Home, O=Madinah, L=Madinah, S=Madinah, C=SA"
+
+      - name: Install Gradle 6.7.1 & Build APK
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-6.7.1-bin.zip
+          unzip -q gradle-6.7.1-bin.zip
+          ./gradle-6.7.1/bin/gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk MadinahTV-KitKat.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v1.0-kitkat
+          name: MadinahTV v1.0 (Android 4.4 KitKat)
+          files: MadinahTV-KitKat.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
