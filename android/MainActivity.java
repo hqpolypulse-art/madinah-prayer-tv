@@ -3,6 +3,8 @@ package com.madinah.prayertv;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -11,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -26,13 +29,6 @@ import java.io.ByteArrayInputStream;
 import java.util.Calendar;
 import java.util.TimeZone;
 
-/**
- * Dependency-free API 19 activity. Only the bundled document may own the bridge.
- * Its CSP must include frame-src 'none', object-src 'none', and HTTPS-only
- * connect/media sources: universal file access is enabled specifically for XHR.
- * Dimming permits the system screen timeout; it is not a physical power-off API.
- * Wake requests remain subject to the TV's firmware, lock screen and OS policy.
- */
 public class MainActivity extends Activity {
     private static final String LOCAL_URL = "file:///android_asset/index.html";
     private static final String BRIDGE_NAME = "AndroidBridge";
@@ -49,13 +45,16 @@ public class MainActivity extends Activity {
     private SharedPreferences preferences;
     private PowerManager.WakeLock sleepCpuLock;
     private PowerManager.WakeLock legacyScreenWakeLock;
+    private MediaPlayer nativePlayer;
+    private String currentAudioUrl = "";
+    private boolean nativeAudioRequested = false;
+    private boolean nativeAudioPlaying = false;
     private boolean scheduleEnabled;
     private int startHour;
     private int endHour;
     private boolean sleeping;
     private boolean destroyed;
     private volatile boolean trustedPage;
-    // Use monotonic time so a wall-clock correction cannot extend temporary wake.
     private long temporaryWakeUntil;
     private float originalBrightness;
 
@@ -89,8 +88,6 @@ public class MainActivity extends Activity {
             sleepCpuLock = powerManager.newWakeLock(
                     PowerManager.PARTIAL_WAKE_LOCK, "MadinahTV:ScheduleSleep");
             sleepCpuLock.setReferenceCounted(false);
-            // Deprecated but available on API 19. This is a brief wake request,
-            // never the CPU lock that is held during scheduled screen sleep.
             legacyScreenWakeLock = powerManager.newWakeLock(
                     PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                             | PowerManager.ACQUIRE_CAUSES_WAKEUP,
@@ -100,7 +97,11 @@ public class MainActivity extends Activity {
 
         hideSystemUI();
         webView = new WebView(this);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.requestFocus();
         setContentView(webView);
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -116,7 +117,7 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         }
         webView.setWebChromeClient(new WebChromeClient());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -125,16 +126,111 @@ public class MainActivity extends Activity {
             webView.setWebViewClient(new RestrictedWebViewClient());
         }
         webView.addJavascriptInterface(bridge, BRIDGE_NAME);
-        // No remote fallback: this page and its CSP are part of the signed APK.
         webView.loadUrl(LOCAL_URL);
         applyAwake(true);
         handler.post(scheduleCheck);
     }
 
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (webView != null) {
+            webView.requestFocus();
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void startNativeAudio(String url) {
+        if (destroyed || url == null || url.isEmpty()) {
+            return;
+        }
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            return;
+        }
+        nativeAudioRequested = true;
+        if (nativePlayer != null && url.equals(currentAudioUrl) && nativeAudioPlaying) {
+            return;
+        }
+        stopNativeAudio(true);
+        currentAudioUrl = url;
+        try {
+            nativePlayer = new MediaPlayer();
+            nativePlayer.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            nativePlayer.setLooping(true);
+            nativePlayer.setDataSource(url);
+            nativePlayer.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                @Override
+                public void onPrepared(MediaPlayer mp) {
+                    if (destroyed || !nativeAudioRequested) {
+                        stopNativeAudio(false);
+                        return;
+                    }
+                    mp.start();
+                    nativeAudioPlaying = true;
+                    notifyJsAudioState("playing");
+                }
+            });
+            nativePlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(MediaPlayer mp, int what, int extra) {
+                    nativeAudioPlaying = false;
+                    // Fallback to HTTP on KitKat if HTTPS TLS handshake fails
+                    if (currentAudioUrl.startsWith("https://")) {
+                        String httpUrl = "http://" + currentAudioUrl.substring(8);
+                        startNativeAudio(httpUrl);
+                    } else {
+                        notifyJsAudioState("error");
+                    }
+                    return true;
+                }
+            });
+            nativePlayer.prepareAsync();
+            notifyJsAudioState("loading");
+        } catch (Exception e) {
+            nativeAudioPlaying = false;
+            notifyJsAudioState("error");
+        }
+    }
+
+    private void stopNativeAudio(boolean keepRequested) {
+        if (!keepRequested) {
+            nativeAudioRequested = false;
+        }
+        nativeAudioPlaying = false;
+        if (nativePlayer != null) {
+            try {
+                if (nativePlayer.isPlaying()) {
+                    nativePlayer.stop();
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                nativePlayer.reset();
+                nativePlayer.release();
+            } catch (Exception ignored) {
+            }
+            nativePlayer = null;
+        }
+        if (!keepRequested) {
+            notifyJsAudioState("stopped");
+        }
+    }
+
+    private void notifyJsAudioState(final String state) {
+        if (webView != null && !destroyed) {
+            webView.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (webView != null && !destroyed) {
+                        webView.loadUrl("javascript:if(window.onNativeAudioState)window.onNativeAudioState('" + state + "');");
+                    }
+                }
+            });
+        }
+    }
+
     private class RestrictedWebViewClient extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, String url) {
-            // Never launch a browser or load an external page with a bridge.
             return !isTrustedDocument(url);
         }
 
@@ -148,6 +244,12 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            view.requestFocus();
+        }
+
+        @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
             return filterResource(url);
         }
@@ -158,11 +260,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Do not load API-21 WebResourceRequest callback types on KitKat.
     private final class ModernRestrictedWebViewClient extends RestrictedWebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            // Also reject external frame navigations where the callback fires.
             return !isTrustedDocument(request.getUrl().toString());
         }
 
@@ -180,7 +280,6 @@ public class MainActivity extends Activity {
         if (url == null) {
             return false;
         }
-        // Permit only same-document fragments, not queries, sibling files or hosts.
         return LOCAL_URL.equals(url) || url.startsWith(LOCAL_URL + "#");
     }
 
@@ -188,9 +287,11 @@ public class MainActivity extends Activity {
         if (isTrustedDocument(url)) {
             return null;
         }
-        if (url != null && "https".equalsIgnoreCase(Uri.parse(url).getScheme())) {
-            // HTTPS XHR/media only; bundled CSP forbids all remote frames/scripts.
-            return null;
+        if (url != null) {
+            String scheme = Uri.parse(url).getScheme();
+            if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                return null;
+            }
         }
         return blockedResource();
     }
@@ -206,7 +307,6 @@ public class MainActivity extends Activity {
 
     private boolean outsideSchedule() {
         Calendar now = Calendar.getInstance(MADINAH_ZONE);
-        // Bad pre-2025 clocks, disabled schedules and equal endpoints fail open.
         if (!scheduleEnabled || now.get(Calendar.YEAR) < 2025 || startHour == endHour) {
             return false;
         }
@@ -235,13 +335,11 @@ public class MainActivity extends Activity {
     }
 
     private void applySleep() {
-        // A native Handler, not a suspended WebView timer, owns rechecks.
-        // Every renewal has a two-minute timeout; no unbounded acquisition.
+        stopNativeAudio(false);
         if (sleepCpuLock != null) {
             try {
                 sleepCpuLock.acquire(SLEEP_LOCK_TIMEOUT_MS);
             } catch (SecurityException ignored) {
-                // Restricted firmware may refuse wake locks; scheduling is best effort.
             }
         }
         if (!sleeping) {
@@ -271,15 +369,12 @@ public class MainActivity extends Activity {
             } else {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
             }
-            // Also request wake on an already-running activity, where the window
-            // flag/setTurnScreenOn alone may not cause a new visibility transition.
             if (legacyScreenWakeLock != null) {
                 try {
                     legacyScreenWakeLock.acquire(LEGACY_WAKE_TIMEOUT_MS);
                     handler.removeCallbacks(releaseLegacyWake);
                     handler.postDelayed(releaseLegacyWake, LEGACY_WAKE_TIMEOUT_MS);
                 } catch (SecurityException ignored) {
-                    // Neither this nor setTurnScreenOn guarantees physical TV wake.
                 }
             }
             hideSystemUI();
@@ -305,20 +400,46 @@ public class MainActivity extends Activity {
             try {
                 lock.release();
             } catch (RuntimeException ignored) {
-                // A timed acquisition may expire between isHeld() and release().
             }
         }
     }
 
     public final class AndroidBridge {
         @JavascriptInterface
+        public void playAudio(final String url) {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!destroyed && trustedPage && !outsideSchedule()) {
+                        startNativeAudio(url);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopAudio() {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!destroyed && trustedPage) {
+                        stopNativeAudio(false);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean isAudioPlaying() {
+            return nativeAudioPlaying;
+        }
+
+        @JavascriptInterface
         public void sleepScreen() {
             handler.post(new Runnable() {
                 @Override
                 public void run() {
                     if (!destroyed && trustedPage) {
-                        // Ignore stale JS sleep requests during a manual wake or
-                        // a fail-open/active schedule; native settings own sleep.
                         recheckSchedule();
                     }
                 }
@@ -344,7 +465,6 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** Start/end are Madinah hours, 0..23; equal endpoints mean 24 hours. */
         @JavascriptInterface
         public void setSchedule(final boolean enabled, final int start, final int end) {
             handler.post(new Runnable() {
@@ -368,7 +488,6 @@ public class MainActivity extends Activity {
                         preferences.edit().putBoolean("enabled", scheduleEnabled)
                                 .putInt("start", startHour).putInt("end", endHour).apply();
                     }
-                    // Crucially, identical repeated calls do not reset the override.
                     recheckSchedule();
                 }
             });
@@ -390,30 +509,32 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) {
             webView.onResume();
+            webView.requestFocus();
         }
         recheckSchedule();
         hideSystemUI();
     }
 
-    // Deliberately do not pause WebView timers/media on screen sleep or onPause.
-    // This activity is not a foreground service; OS background/Doze policy applies.
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemUI();
+            if (webView != null) {
+                webView.requestFocus();
+            }
         }
     }
 
     @Override
     public void onBackPressed() {
-        // Keep the dedicated TV screen in its bundled single-page application.
     }
 
     @Override
     protected void onDestroy() {
         destroyed = true;
         trustedPage = false;
+        stopNativeAudio(false);
         handler.removeCallbacksAndMessages(null);
         releaseLock(sleepCpuLock);
         releaseLock(legacyScreenWakeLock);
