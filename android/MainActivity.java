@@ -25,7 +25,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Calendar;
 import java.util.TimeZone;
 
@@ -173,7 +177,6 @@ public class MainActivity extends Activity {
                 @Override
                 public boolean onError(MediaPlayer mp, int what, int extra) {
                     nativeAudioPlaying = false;
-                    // Fallback to HTTP on KitKat if HTTPS TLS handshake fails
                     if (currentAudioUrl.startsWith("https://")) {
                         String httpUrl = "http://" + currentAudioUrl.substring(8);
                         startNativeAudio(httpUrl);
@@ -405,6 +408,45 @@ public class MainActivity extends Activity {
     }
 
     public final class AndroidBridge {
+        @JavascriptInterface
+        public String fetchText(final String urlStr) {
+            if (destroyed || !trustedPage || urlStr == null) {
+                return "";
+            }
+            if (!urlStr.startsWith("https://api.aladhan.com/")
+                    && !urlStr.startsWith("http://api.aladhan.com/")
+                    && !urlStr.startsWith("https://api.open-meteo.com/")
+                    && !urlStr.startsWith("http://api.open-meteo.com/")) {
+                return "";
+            }
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(urlStr);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(15000);
+                conn.setRequestMethod("GET");
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    return "";
+                }
+                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+                reader.close();
+                return sb.toString();
+            } catch (Exception e) {
+                return "";
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+
         @JavascriptInterface
         public void playAudio(final String url) {
             handler.post(new Runnable() {
