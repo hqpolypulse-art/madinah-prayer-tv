@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="application-name" content="MadinahTV v2.0-Universal">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com https://api.open-meteo.com; media-src https://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com https://api.open-meteo.com; media-src https://*.mp3quran.net http://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
@@ -92,7 +92,7 @@
   @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
   .prayers-grid {
     display: -webkit-flex; display: flex;
-    }
+  }
   .prayer-card {
     background: #10355b;
     border: 2px solid rgba(255,255,255,0.1);
@@ -142,7 +142,6 @@
     color: #222; cursor: pointer;
   }
 
-  /* KitKat fallbacks: no CSS variables, Grid, clamp or flex gap. */
   .top-bar { flex-wrap: nowrap; -webkit-flex-wrap: nowrap; min-height: 8vh; }
   .title-box, .date-box, .status-pills { flex-shrink: 0; -webkit-flex-shrink: 0; }
   .status-pills { margin: 0 1vw; }
@@ -243,7 +242,7 @@
 </div>
 <audio id="quran-player" preload="auto" loop playsinline></audio>
 <script>
-/* MadinahTV v2.0-Universal: ES5, no external JavaScript dependencies. */
+/* MadinahTV v2.0-Universal: ES5 + KitKat HTTP/HTTPS Auto-Fallback. */
 (function () {
   'use strict';
   var player = document.getElementById('quran-player');
@@ -271,11 +270,13 @@
   var audioAttempt = false;
   var audioGeneration = 0;
   var nextAudioRetry = 0;
-  var retryDelay = 15000;
+  var retryDelay = 10000;
   var lastProgressAt = new Date().getTime();
   var lastPosition = 0;
   var lastReloadAt = 0;
   var resumePosition = 0;
+  var useHttpFallback = false;
+  var isAudioPlaying = false;
   var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
   if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
     cache = {version: 2, days: {}};
@@ -343,7 +344,6 @@
     endSelect.add(new Option(label, hour));
   }
   var savedReciter = getStored('reciter_url', reciterSelect.value);
-  /* Repair URLs accidentally stored as Markdown; only allow known reciters. */
   var markdownURL = /^\[[^\]]+\]\((https:\/\/[^)]+)\)$/.exec(savedReciter);
   if (markdownURL) savedReciter = markdownURL[1];
   var allowedReciter = false;
@@ -363,7 +363,14 @@
   startSelect.value = String(state.startHour);
   endSelect.value = String(state.endHour);
   reciterSelect.value = state.reciterUrl;
-  player.src = state.reciterUrl;
+
+  function effectiveAudioUrl() {
+    if (useHttpFallback && window.location.protocol !== 'https:') {
+      return state.reciterUrl.replace(/^https:\/\//i, 'http://');
+    }
+    return state.reciterUrl;
+  }
+  player.src = effectiveAudioUrl();
 
   function saveState() {
     putStored('sched_enabled', state.scheduleEnabled);
@@ -377,7 +384,7 @@
         if (method === 'setSchedule') window.AndroidBridge.setSchedule(args[0], args[1], args[2]);
         else window.AndroidBridge[method]();
       }
-    } catch (error) { /* Ordinary browsers and vendor WebViews may lack a bridge. */ }
+    } catch (error) { /* Ignore if unavailable. */ }
   }
   function syncNativeSchedule() {
     bridgeCall('setSchedule', [state.scheduleEnabled, state.startHour, state.endHour]);
@@ -400,7 +407,8 @@
   function stopAudioAttempt() {
     audioGeneration++;
     audioAttempt = false;
-    player.pause();
+    isAudioPlaying = false;
+    try { player.pause(); } catch (e) {}
   }
   function applyScreenPower(shouldBeOn) {
     if (state.isSleeping === !shouldBeOn) return;
@@ -421,6 +429,7 @@
   });
   function audioAllowed() { return !state.userPaused && isWithinSchedule(new Date()); }
   function showPlaying() {
+    isAudioPlaying = true;
     btnAudio.textContent = 'إيقاف الصوت';
     btnAudio.classList.add('playing');
     statusText.textContent = 'يعمل الآن: ' + reciterSelect.options[reciterSelect.selectedIndex].text;
@@ -428,39 +437,56 @@
   function audioFailed(error, token) {
     if (token !== audioGeneration) return;
     audioAttempt = false;
+    isAudioPlaying = false;
+    /* KitKat SSL fallback: switch HTTPS stream to HTTP automatically on TLS failure. */
+    if (!useHttpFallback && window.location.protocol !== 'https:') {
+      useHttpFallback = true;
+      player.src = effectiveAudioUrl();
+      player.load();
+      nextAudioRetry = 0;
+      attemptPlay(true);
+      return;
+    }
     btnAudio.textContent = 'تشغيل الصوت';
     btnAudio.classList.remove('playing');
     if (error && error.name === 'NotAllowedError') {
       statusText.textContent = 'اضغط تشغيل الصوت مرة واحدة للسماح بالتلاوة';
     } else {
-      statusText.textContent = 'تعذر تحميل التلاوة؛ ستتم إعادة المحاولة تلقائياً';
+      statusText.textContent = 'تعذر تحميل التلاوة؛ جاري إعادة المحاولة تلقائياً';
     }
     nextAudioRetry = new Date().getTime() + retryDelay;
-    retryDelay = Math.min(retryDelay * 2, 120000);
+    retryDelay = Math.min(retryDelay * 2, 60000);
   }
   function attemptPlay(force) {
     var now = new Date().getTime();
     if (audioAttempt || (!force && now < nextAudioRetry)) return;
     audioAttempt = true;
     var token = ++audioGeneration;
+    statusText.textContent = 'جارٍ الاتصال بالبث الصوتي...';
     try {
+      if (force) {
+        player.src = effectiveAudioUrl();
+        player.load();
+      }
       var result = player.play();
-      /* KitKat play() returns undefined; newer versions may return a Promise. */
       if (result && typeof result.then === 'function') {
         result.then(function () {
           if (token !== audioGeneration || !audioAllowed()) {
-            if (!audioAllowed()) player.pause();
+            if (!audioAllowed()) stopAudioAttempt();
             return;
           }
           audioAttempt = false;
           showPlaying();
         }, function (error) { audioFailed(error, token); });
-      } else { audioAttempt = false; }
+      } else {
+        audioAttempt = false;
+      }
     } catch (error) { audioFailed(error, token); }
   }
   function reloadAudio() {
     resumePosition = isFinite(player.currentTime) ? player.currentTime : 0;
     stopAudioAttempt();
+    player.src = effectiveAudioUrl();
     player.load();
     lastReloadAt = new Date().getTime();
     lastProgressAt = lastReloadAt;
@@ -471,7 +497,7 @@
     var activeWindow = isWithinSchedule(now);
     applyScreenPower(activeWindow);
     if (!activeWindow || state.userPaused) {
-      if (!player.paused || audioAttempt) stopAudioAttempt();
+      if (!player.paused || audioAttempt || isAudioPlaying) stopAudioAttempt();
       btnAudio.textContent = !activeWindow ? 'متوقف (خارج الجدولة)' : 'تشغيل الصوت';
       btnAudio.classList.remove('playing');
       statusText.textContent = !activeWindow ? 'وضع الراحة حسب الجدولة' : 'تم إيقاف الصوت يدوياً';
@@ -482,18 +508,17 @@
       lastPosition = player.currentTime;
       lastProgressAt = t;
     }
-    var stalled = t - lastProgressAt > 60000;
-    if ((player.error || stalled || player.ended) && t - lastReloadAt > 60000 && (force === true || t >= nextAudioRetry)) {
+    var stalled = t - lastProgressAt > 45000;
+    if ((player.error || stalled || player.ended) && t - lastReloadAt > 30000 && (force === true || t >= nextAudioRetry)) {
       reloadAudio();
     }
-    if (player.paused || stalled) attemptPlay(force === true);
+    if (player.paused || stalled || force === true) attemptPlay(force === true);
     else if (player.readyState >= 2) showPlaying();
-    else statusText.textContent = 'جارٍ تحميل التلاوة…';
   }
   player.addEventListener('playing', function () {
     if (!audioAllowed()) { stopAudioAttempt(); return; }
     audioAttempt = false;
-    retryDelay = 15000;
+    retryDelay = 10000;
     nextAudioRetry = 0;
     lastProgressAt = new Date().getTime();
     showPlaying();
@@ -502,6 +527,7 @@
     if (Math.abs(player.currentTime - lastPosition) > 0.1) {
       lastPosition = player.currentTime;
       lastProgressAt = new Date().getTime();
+      if (!isAudioPlaying && audioAllowed()) showPlaying();
     }
   });
   player.addEventListener('loadedmetadata', function () {
@@ -530,24 +556,30 @@
   reciterSelect.addEventListener('change', function () {
     stopAudioAttempt();
     state.reciterUrl = reciterSelect.value;
-    saveState(); player.src = state.reciterUrl;
+    saveState();
     resumePosition = 0; lastPosition = 0;
     lastProgressAt = new Date().getTime(); nextAudioRetry = 0;
     state.userPaused = false;
     ensureAudioPlaying(true);
   });
-  btnAudio.addEventListener('click', function () {
-    if (player.paused) {
+  function toggleAudioHandler() {
+    if (!isAudioPlaying && player.paused) {
       state.userPaused = false;
       nextAudioRetry = 0;
+      audioAttempt = false;
       ensureAudioPlaying(true);
     } else {
       state.userPaused = true;
-      stopAudioAttempt(); ensureAudioPlaying(false);
+      stopAudioAttempt();
+      ensureAudioPlaying(false);
     }
+  }
+  btnAudio.addEventListener('click', toggleAudioHandler);
+  btnAudio.addEventListener('keydown', function (event) {
+    var key = event.keyCode || event.which;
+    if (key === 13 || key === 32 || key === 23) { event.preventDefault(); toggleAudioHandler(); }
   });
 
-  /* Migrate legacy one-day cache without treating yesterday as today. */
   var legacy = readJSON('madinah_timings', null);
   if (validTimings(legacy)) cache.days[keyFromData(legacy)] = legacy;
   function requestJSON(url, success, failure) {
@@ -570,7 +602,6 @@
   }
   function pruneCache() {
     var keys = Object.keys(cache.days).sort();
-    /* Retain at most 95 dates; never persist an unbounded response history. */
     while (keys.length > 95) delete cache.days[keys.shift()];
   }
   function fetchMonth(year, month, force) {
@@ -604,7 +635,6 @@
     if (!validClock(now)) { updateScheduleUI(); return; }
     var md = madinahDate(now);
     fetchMonth(md.getUTCFullYear(), md.getUTCMonth() + 1, force === true);
-    /* Cache next month too, so month-end/tomorrow Fajr survives network loss. */
     var next = new Date(Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1));
     fetchMonth(next.getUTCFullYear(), next.getUTCMonth() + 1, force === true);
   }
@@ -657,13 +687,11 @@
     if (key !== lastDayKey) {
       lastDayKey = key; selectToday(); fetchPrayerTimes(false); updateScheduleUI();
     }
-    /* Run schedule every second; native recheck is independent of JS timers. */
     if (state.isSleeping === isWithinSchedule(now)) ensureAudioPlaying(false);
     if (!validClock(now) || !todayTimings) { resetCountdown('مواقيت اليوم غير متاحة'); return; }
     var midnight = Date.UTC(md.getUTCFullYear(), md.getUTCMonth(), md.getUTCDate()) - 10800000;
     var nextKey = null, minDiff = Infinity, adhan = null;
     for (var p = 0; p < prayerOrder.length; p++) document.getElementById('card-' + prayerOrder[p]).classList.remove('next-prayer');
-    /* Sunrise is displayed, but never called a prayer or an adhan. */
     for (var j = 0; j < prayersOnly.length; j++) {
       var name = prayersOnly[j];
       var diff = Math.floor((midnight + minutesFromTime(todayTimings.timings[name]) * 60000 - now.getTime()) / 1000);
@@ -695,7 +723,6 @@
     var width = window.innerWidth || document.documentElement.clientWidth;
     var size = Math.min(35, width * 0.021);
     title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.9) + 'px';
-    /* Never wrap the title/date; reduce text only if a small display needs it. */
     var attempts = 0;
     while (bar.scrollWidth > bar.clientWidth && size > 9 && attempts < 30) {
       size -= 1; attempts++;
