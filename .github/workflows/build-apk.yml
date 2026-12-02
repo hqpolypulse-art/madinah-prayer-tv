@@ -144,7 +144,7 @@ jobs:
                   android:allowBackup="false"
                   android:label="MadinahTV"
                   android:hardwareAccelerated="true"
-                  android:usesCleartextTraffic="false"
+                  android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
 
                   <activity
