@@ -1,0 +1,15 @@
+{
+  "name": "madinahtv-frontend-tests",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node test-frontend.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "jsdom": "24.1.3"
+  }
+}

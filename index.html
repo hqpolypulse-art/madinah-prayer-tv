@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="application-name" content="MadinahTV v2.0-Universal">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com https://api.open-meteo.com; media-src https://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>شاشة مواقيت الصلاة - المدينة المنورة</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
+  html, body {
+    width: 100%; height: 100%;
+    background: linear-gradient(135deg, #071b30 0%, #0d3258 100%);
+    color: #ffffff;
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  #app-container {
+    width: 100%; height: 100%;
+    display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between;
+    padding: 1.8vh 2.5vw;
+    transition: transform 1.5s ease-in-out;
+  }
+  .top-bar {
+    display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+    padding-bottom: 1.2vh;
+  }
+  .title-box h1 {
+    font-size: 2.1vw;
+    color: #f5c542;
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  .status-pills { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .pill {
+    background: rgba(255,255,255,0.1);
+    padding: 0.5vh 1vw; border-radius: 20px;
+    font-size: 1.1vw;
+    white-space: nowrap;
+  }
+  .date-box { text-align: left; }
+  .hijri-date {
+    font-size: 1.8vw;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .greg-date {
+    font-size: 1.1vw;
+    color: #b8d0e8;
+    white-space: nowrap;
+    margin-top: 0.3vh;
+  }
+  .center-stage {
+    display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+    background: rgba(16, 53, 91, 0.65);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 18px;
+    padding: 2vh 2vw;
+    position: relative;
+  }
+  .clock-row { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; direction: ltr; }
+  .clock-time {
+    font-size: 8.5vw;
+    font-weight: 800; letter-spacing: 2px; line-height: 1;
+  }
+  .clock-ampm {
+    font-size: 2.5vw;
+    color: #f5c542; font-weight: 700;
+  }
+  .countdown-box {
+    margin-top: 1.5vh;
+    border: 2px solid rgba(245, 197, 66, 0.5);
+    background: rgba(7, 27, 48, 0.6);
+    padding: 1vh 3vw; border-radius: 14px;
+    text-align: center;
+  }
+  .countdown-label { font-size: 1.4vw; color: #b8d0e8; }
+  .countdown-timer {
+    font-size: 3.2vw;
+    font-weight: 700; color: #ffffff; direction: ltr;
+  }
+  #adhan-banner {
+    display: none;
+    margin-top: 1vh;
+    background: linear-gradient(90deg, #d4a017, #f5c542, #d4a017);
+    color: #071b30; font-weight: 800;
+    font-size: 2vw;
+    padding: 0.8vh 2.5vw; border-radius: 12px;
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+  .prayers-grid {
+    display: -webkit-flex; display: flex;
+    }
+  .prayer-card {
+    background: #10355b;
+    border: 2px solid rgba(255,255,255,0.1);
+    border-radius: 14px;
+    padding: 1.8vh 0.8vw;
+    text-align: center;
+    transition: all 0.3s ease;
+  }
+  .prayer-card.next-prayer {
+    background: #16487a;
+    border: 3px solid #f5c542;
+    box-shadow: 0 0 20px rgba(245, 197, 66, 0.35);
+    transform: translateY(-4px);
+  }
+  .prayer-name { font-size: 1.7vw; color: #b8d0e8; margin-bottom: 0.8vh; }
+  .prayer-card.next-prayer .prayer-name { color: #f5c542; font-weight: 700; }
+  .prayer-time { font-size: 2.1vw; font-weight: 700; direction: ltr; }
+  .bottom-bar {
+    display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center;
+    background: rgba(7, 27, 48, 0.85);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 14px; padding: 1vh 1.5vw;
+    flex-wrap: nowrap;
+  }
+  .reciter-info { max-width: 34%; }
+  .reciter-title { font-size: 1.25vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reciter-sub { font-size: 1vw; color: #b8d0e8; white-space: nowrap; }
+  .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  select, button {
+    background: #154370; color: #fff;
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 8px; padding: 0.7vh 0.9vw;
+    font-size: 1.05vw;
+    cursor: pointer; outline: none;
+  }
+  select:focus, button:focus {
+    border: 2px solid #f5c542;
+    box-shadow: 0 0 10px rgba(245,197,66,0.6);
+  }
+  .btn-audio { background: #f5c542; color: #071b30; font-weight: 700; }
+  .btn-audio.playing { background: #e67e22; color: #fff; }
+  .btn-sched.active { background: #2ecc71; color: #071b30; font-weight: 700; }
+  #sleep-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: #000000; z-index: 9999;
+    -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center;
+    color: #222; cursor: pointer;
+  }
+
+  /* KitKat fallbacks: no CSS variables, Grid, clamp or flex gap. */
+  .top-bar { flex-wrap: nowrap; -webkit-flex-wrap: nowrap; min-height: 8vh; }
+  .title-box, .date-box, .status-pills { flex-shrink: 0; -webkit-flex-shrink: 0; }
+  .status-pills { margin: 0 1vw; }
+  .status-pills .pill + .pill { margin-right: 0.8vw; }
+  #net-pill { max-width: 25vw; overflow: hidden; text-overflow: ellipsis; }
+  .clock-ampm { margin-left: 0.8vw; }
+  .prayers-grid { margin: 0 -0.6vw; }
+  .prayer-card { -webkit-flex: 1; flex: 1; min-width: 0; margin: 0 0.6vw; }
+  .controls-group > * + * { margin-right: 0.7vw; }
+  .reciter-info { min-width: 0; margin-left: 1vw; }
+  .reciter-sub { white-space: normal; }
+  .controls-group { flex-shrink: 0; -webkit-flex-shrink: 0; }
+  #cache-warning { font-size: 1.05vw; color: #f5c542; text-align: center; }
+  @media (max-width: 900px) {
+    .status-pills { flex-direction: column; -webkit-flex-direction: column; }
+    .pill { font-size: 1.3vw; padding: 0.3vh 0.5vw; }
+    .bottom-bar { flex-direction: column; -webkit-flex-direction: column; }
+    .reciter-info { max-width: 100%; text-align: center; margin: 0 0 0.5vh; }
+    .reciter-title, .reciter-sub { font-size: 1.6vw; }
+    select, button { font-size: 1.45vw; }
+    .controls-group > * + * { margin-right: 0.5vw; }
+    #cache-warning { font-size: 1.5vw; }
+  }
+  @media (orientation: portrait) {
+    .prayers-grid { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+    .prayer-card { -webkit-flex: none; flex: none; width: 31%; margin-bottom: 1vh; }
+    .prayer-name { font-size: 3vw; }
+    .prayer-time { font-size: 3.6vw; }
+    .clock-time { font-size: 14vw; }
+    .clock-ampm { font-size: 5vw; }
+    .countdown-label { font-size: 3vw; }
+    .countdown-timer { font-size: 6vw; }
+    .controls-group { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: center; justify-content: center; }
+    select, button { font-size: 2.5vw; margin-bottom: 0.5vh; }
+    .reciter-title, .reciter-sub { font-size: 2.8vw; }
+  }
+</style>
+</head>
+<body>
+<div id="app-container">
+  <div class="top-bar">
+    <div class="title-box">
+      <h1>المدينة المنورة – تقويم أم القرى</h1>
+    </div>
+    <div class="status-pills">
+      <div class="pill" id="weather-pill">الطقس بانتظار الاتصال</div>
+      <div class="pill" id="net-pill">وضع 24 ساعة</div>
+    </div>
+    <div class="date-box">
+      <div class="hijri-date" id="hijri-text">-- -- ---- هـ</div>
+      <div class="greg-date" id="greg-text">-- ---- ---- م</div>
+    </div>
+  </div>
+  <div class="center-stage">
+    <div id="cache-warning" role="status"></div>
+    <div class="clock-row">
+      <span class="clock-time" id="clock-digits">00:00:00</span>
+      <span class="clock-ampm" id="clock-ampm">ص</span>
+    </div>
+    <div class="countdown-box">
+      <div class="countdown-label" id="next-prayer-label">المتبقي للصلاة القادمة</div>
+      <div class="countdown-timer" id="countdown-digits">00:00:00</div>
+    </div>
+    <div id="adhan-banner">حان الآن موعد الصلاة</div>
+  </div>
+  <div class="prayers-grid" id="prayers-grid">
+    <div class="prayer-card" id="card-Fajr"><div class="prayer-name">الفجر</div><div class="prayer-time" id="time-Fajr">--:--</div></div>
+    <div class="prayer-card" id="card-Sunrise"><div class="prayer-name">الشروق</div><div class="prayer-time" id="time-Sunrise">--:--</div></div>
+    <div class="prayer-card" id="card-Dhuhr"><div class="prayer-name">الظهر</div><div class="prayer-time" id="time-Dhuhr">--:--</div></div>
+    <div class="prayer-card" id="card-Asr"><div class="prayer-name">العصر</div><div class="prayer-time" id="time-Asr">--:--</div></div>
+    <div class="prayer-card" id="card-Maghrib"><div class="prayer-name">المغرب</div><div class="prayer-time" id="time-Maghrib">--:--</div></div>
+    <div class="prayer-card" id="card-Isha"><div class="prayer-name">العشاء</div><div class="prayer-time" id="time-Isha">--:--</div></div>
+  </div>
+  <div class="bottom-bar">
+    <div class="reciter-info">
+      <div class="reciter-title">سورة البقرة للرقية الشرعية</div>
+      <div class="reciter-sub" id="audio-status-text">جارٍ بدء التلاوة المستمرة (24 ساعة)</div>
+    </div>
+    <div class="controls-group">
+      <label for="reciter-select">الشيخ:</label>
+      <select id="reciter-select" tabindex="1">
+        <option value="https://server12.mp3quran.net/maher/002.mp3">ماهر المعيقلي</option>
+        <option value="https://server11.mp3quran.net/yasser/002.mp3">ياسر الدوسري</option>
+        <option value="https://server6.mp3quran.net/akdr/002.mp3">إبراهيم الأخضر</option>
+        <option value="https://server8.mp3quran.net/afs/002.mp3">مشاري العفاسي</option>
+      </select>
+      <label for="start-hour">من:</label>
+      <select id="start-hour" tabindex="2"></select>
+      <label for="end-hour">إلى:</label>
+      <select id="end-hour" tabindex="3"></select>
+      <button id="toggle-schedule" class="btn-sched" tabindex="4">الجدولة: غير مفعلة (24س)</button>
+      <button id="toggle-audio" class="btn-audio" tabindex="5">تشغيل الصوت</button>
+    </div>
+  </div>
+</div>
+<div id="sleep-overlay" role="button" tabindex="0" aria-label="إيقاظ مؤقت لمدة خمس دقائق" onclick="wakeFromOverlay()">
+  <div style="font-size: 1.2rem;">وضع الراحة حسب الجدولة (اضغط للإيقاظ المؤقت 5 دقائق)</div>
+</div>
+<audio id="quran-player" preload="auto" loop playsinline></audio>
+<script>
+/* MadinahTV v2.0-Universal: ES5, no external JavaScript dependencies. */
+(function () {
+  'use strict';
+  var player = document.getElementById('quran-player');
+  var reciterSelect = document.getElementById('reciter-select');
+  var startSelect = document.getElementById('start-hour');
+  var endSelect = document.getElementById('end-hour');
+  var btnSched = document.getElementById('toggle-schedule');
+  var btnAudio = document.getElementById('toggle-audio');
+  var statusText = document.getElementById('audio-status-text');
+  var netPill = document.getElementById('net-pill');
+  var sleepOverlay = document.getElementById('sleep-overlay');
+  var prayerNamesAr = {Fajr: 'الفجر', Sunrise: 'الشروق', Dhuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء'};
+  var prayerOrder = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+  var prayersOnly = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+  var monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  var memory = {};
+  var storageAvailable = true;
+  var online = window.navigator.onLine !== false;
+  var prayerNetworkOK = false;
+  var todayTimings = null;
+  var renderedKey = '';
+  var lastDayKey = '';
+  var inFlight = {};
+  var lastRequests = {};
+  var audioAttempt = false;
+  var audioGeneration = 0;
+  var nextAudioRetry = 0;
+  var retryDelay = 15000;
+  var lastProgressAt = new Date().getTime();
+  var lastPosition = 0;
+  var lastReloadAt = 0;
+  var resumePosition = 0;
+  var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
+  if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
+    cache = {version: 2, days: {}};
+  }
+
+  function getStored(key, fallback) {
+    try {
+      var value = window.localStorage.getItem(key);
+      return value === null ? fallback : value;
+    } catch (error) {
+      storageAvailable = false;
+      return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : fallback;
+    }
+  }
+  function putStored(key, value) {
+    memory[key] = String(value);
+    try { window.localStorage.setItem(key, String(value)); }
+    catch (error) { storageAvailable = false; }
+  }
+  function readJSON(key, fallback) {
+    try { return JSON.parse(getStored(key, 'null')) || fallback; }
+    catch (error) { return fallback; }
+  }
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function validHour(value, fallback) {
+    var n = Number(value);
+    return isFinite(n) && Math.floor(n) === n && n >= 0 && n <= 23 ? n : fallback;
+  }
+  function madinahDate(now) { return new Date(now.getTime() + 10800000); }
+  function validClock(now) { return madinahDate(now).getUTCFullYear() >= 2025; }
+  function dateKey(date) {
+    return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate());
+  }
+  function keyFromData(data) {
+    var g = data && data.date && data.date.gregorian;
+    if (!g) return '';
+    var y = Number(g.year), m = Number(g.month && g.month.number), d = Number(g.day);
+    if (!isFinite(y) || y < 2025 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+    var check = new Date(Date.UTC(y, m - 1, d));
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return '';
+    return y + '-' + pad(m) + '-' + pad(d);
+  }
+  function minutesFromTime(raw) {
+    var match = /^(\d{1,2}):(\d{2})(?:\s|$)/.exec(String(raw || ''));
+    if (!match) return null;
+    var h = Number(match[1]), m = Number(match[2]);
+    return h < 24 && m < 60 ? h * 60 + m : null;
+  }
+  function validTimings(data) {
+    if (!keyFromData(data) || !data.timings) return false;
+    for (var i = 0; i < prayerOrder.length; i++) {
+      if (minutesFromTime(data.timings[prayerOrder[i]]) === null) return false;
+    }
+    return true;
+  }
+  function format12(raw) {
+    var n = minutesFromTime(raw);
+    if (n === null) return '--:--';
+    var h = Math.floor(n / 60);
+    return pad(h % 12 || 12) + ':' + pad(n % 60) + ' ' + (h >= 12 ? 'م' : 'ص');
+  }
+  for (var hour = 0; hour < 24; hour++) {
+    var label = format12(pad(hour) + ':00');
+    startSelect.add(new Option(label, hour));
+    endSelect.add(new Option(label, hour));
+  }
+  var savedReciter = getStored('reciter_url', reciterSelect.value);
+  /* Repair URLs accidentally stored as Markdown; only allow known reciters. */
+  var markdownURL = /^\[[^\]]+\]\((https:\/\/[^)]+)\)$/.exec(savedReciter);
+  if (markdownURL) savedReciter = markdownURL[1];
+  var allowedReciter = false;
+  for (var r = 0; r < reciterSelect.options.length; r++) {
+    if (reciterSelect.options[r].value === savedReciter) allowedReciter = true;
+  }
+  if (!allowedReciter) savedReciter = reciterSelect.options[0].value;
+  var state = {
+    scheduleEnabled: getStored('sched_enabled', 'false') === 'true',
+    startHour: validHour(getStored('sched_start', '7'), 7),
+    endHour: validHour(getStored('sched_end', '21'), 21),
+    reciterUrl: savedReciter,
+    userPaused: false,
+    isSleeping: null,
+    temporaryWakeUntil: 0
+  };
+  startSelect.value = String(state.startHour);
+  endSelect.value = String(state.endHour);
+  reciterSelect.value = state.reciterUrl;
+  player.src = state.reciterUrl;
+
+  function saveState() {
+    putStored('sched_enabled', state.scheduleEnabled);
+    putStored('sched_start', state.startHour);
+    putStored('sched_end', state.endHour);
+    putStored('reciter_url', state.reciterUrl);
+  }
+  function bridgeCall(method, args) {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
+        if (method === 'setSchedule') window.AndroidBridge.setSchedule(args[0], args[1], args[2]);
+        else window.AndroidBridge[method]();
+      }
+    } catch (error) { /* Ordinary browsers and vendor WebViews may lack a bridge. */ }
+  }
+  function syncNativeSchedule() {
+    bridgeCall('setSchedule', [state.scheduleEnabled, state.startHour, state.endHour]);
+  }
+  function updateScheduleUI() {
+    btnSched.textContent = state.scheduleEnabled ? 'الجدولة: مفعلة' : 'الجدولة: غير مفعلة (24س)';
+    btnSched.classList.toggle('active', state.scheduleEnabled);
+    var mode = state.scheduleEnabled ? 'مجدول ' + format12(pad(state.startHour) + ':00') + ' – ' + format12(pad(state.endHour) + ':00') : 'وضع 24 ساعة';
+    var dataStatus = !validClock(new Date()) ? 'اضبط ساعة الجهاز' :
+      !online ? 'دون اتصال' : prayerNetworkOK ? 'متصل' : 'المواقيت محفوظة / انتظار الاتصال';
+    netPill.textContent = dataStatus + ' – ' + mode + (storageAvailable ? '' : ' – التخزين غير متاح');
+  }
+  function isWithinSchedule(now) {
+    if (!state.scheduleEnabled || !validClock(now)) return true;
+    if (now.getTime() < state.temporaryWakeUntil) return true;
+    var cur = madinahDate(now).getUTCHours(), s = state.startHour, e = state.endHour;
+    if (s === e) return true;
+    return s < e ? cur >= s && cur < e : cur >= s || cur < e;
+  }
+  function stopAudioAttempt() {
+    audioGeneration++;
+    audioAttempt = false;
+    player.pause();
+  }
+  function applyScreenPower(shouldBeOn) {
+    if (state.isSleeping === !shouldBeOn) return;
+    state.isSleeping = !shouldBeOn;
+    sleepOverlay.style.display = shouldBeOn ? 'none' : 'flex';
+    if (!shouldBeOn) stopAudioAttempt();
+    bridgeCall(shouldBeOn ? 'wakeScreen' : 'sleepScreen');
+    if (!shouldBeOn) sleepOverlay.focus();
+  }
+  window.wakeFromOverlay = function () {
+    state.temporaryWakeUntil = new Date().getTime() + 300000;
+    applyScreenPower(true);
+    ensureAudioPlaying(true);
+  };
+  sleepOverlay.addEventListener('keydown', function (event) {
+    var key = event.keyCode || event.which;
+    if (key === 13 || key === 32 || key === 23) { event.preventDefault(); window.wakeFromOverlay(); }
+  });
+  function audioAllowed() { return !state.userPaused && isWithinSchedule(new Date()); }
+  function showPlaying() {
+    btnAudio.textContent = 'إيقاف الصوت';
+    btnAudio.classList.add('playing');
+    statusText.textContent = 'يعمل الآن: ' + reciterSelect.options[reciterSelect.selectedIndex].text;
+  }
+  function audioFailed(error, token) {
+    if (token !== audioGeneration) return;
+    audioAttempt = false;
+    btnAudio.textContent = 'تشغيل الصوت';
+    btnAudio.classList.remove('playing');
+    if (error && error.name === 'NotAllowedError') {
+      statusText.textContent = 'اضغط تشغيل الصوت مرة واحدة للسماح بالتلاوة';
+    } else {
+      statusText.textContent = 'تعذر تحميل التلاوة؛ ستتم إعادة المحاولة تلقائياً';
+    }
+    nextAudioRetry = new Date().getTime() + retryDelay;
+    retryDelay = Math.min(retryDelay * 2, 120000);
+  }
+  function attemptPlay(force) {
+    var now = new Date().getTime();
+    if (audioAttempt || (!force && now < nextAudioRetry)) return;
+    audioAttempt = true;
+    var token = ++audioGeneration;
+    try {
+      var result = player.play();
+      /* KitKat play() returns undefined; newer versions may return a Promise. */
+      if (result && typeof result.then === 'function') {
+        result.then(function () {
+          if (token !== audioGeneration || !audioAllowed()) {
+            if (!audioAllowed()) player.pause();
+            return;
+          }
+          audioAttempt = false;
+          showPlaying();
+        }, function (error) { audioFailed(error, token); });
+      } else { audioAttempt = false; }
+    } catch (error) { audioFailed(error, token); }
+  }
+  function reloadAudio() {
+    resumePosition = isFinite(player.currentTime) ? player.currentTime : 0;
+    stopAudioAttempt();
+    player.load();
+    lastReloadAt = new Date().getTime();
+    lastProgressAt = lastReloadAt;
+    nextAudioRetry = 0;
+  }
+  function ensureAudioPlaying(force) {
+    var now = new Date();
+    var activeWindow = isWithinSchedule(now);
+    applyScreenPower(activeWindow);
+    if (!activeWindow || state.userPaused) {
+      if (!player.paused || audioAttempt) stopAudioAttempt();
+      btnAudio.textContent = !activeWindow ? 'متوقف (خارج الجدولة)' : 'تشغيل الصوت';
+      btnAudio.classList.remove('playing');
+      statusText.textContent = !activeWindow ? 'وضع الراحة حسب الجدولة' : 'تم إيقاف الصوت يدوياً';
+      return;
+    }
+    var t = now.getTime();
+    if (Math.abs(player.currentTime - lastPosition) > 0.1) {
+      lastPosition = player.currentTime;
+      lastProgressAt = t;
+    }
+    var stalled = t - lastProgressAt > 60000;
+    if ((player.error || stalled || player.ended) && t - lastReloadAt > 60000 && (force === true || t >= nextAudioRetry)) {
+      reloadAudio();
+    }
+    if (player.paused || stalled) attemptPlay(force === true);
+    else if (player.readyState >= 2) showPlaying();
+    else statusText.textContent = 'جارٍ تحميل التلاوة…';
+  }
+  player.addEventListener('playing', function () {
+    if (!audioAllowed()) { stopAudioAttempt(); return; }
+    audioAttempt = false;
+    retryDelay = 15000;
+    nextAudioRetry = 0;
+    lastProgressAt = new Date().getTime();
+    showPlaying();
+  });
+  player.addEventListener('timeupdate', function () {
+    if (Math.abs(player.currentTime - lastPosition) > 0.1) {
+      lastPosition = player.currentTime;
+      lastProgressAt = new Date().getTime();
+    }
+  });
+  player.addEventListener('loadedmetadata', function () {
+    if (resumePosition > 0 && isFinite(player.duration) && resumePosition < player.duration) {
+      try { player.currentTime = resumePosition; } catch (error) { /* Unseekable stream. */ }
+    }
+    resumePosition = 0;
+  });
+  player.addEventListener('error', function () { audioFailed(player.error, audioGeneration); });
+  player.addEventListener('ended', function () {
+    if (audioAllowed()) { player.currentTime = 0; attemptPlay(true); }
+  });
+  btnSched.addEventListener('click', function () {
+    state.scheduleEnabled = !state.scheduleEnabled;
+    state.temporaryWakeUntil = 0;
+    saveState(); syncNativeSchedule(); updateScheduleUI(); ensureAudioPlaying(true);
+  });
+  function changeHours() {
+    state.startHour = validHour(startSelect.value, 7);
+    state.endHour = validHour(endSelect.value, 21);
+    state.temporaryWakeUntil = 0;
+    saveState(); syncNativeSchedule(); updateScheduleUI(); ensureAudioPlaying(true);
+  }
+  startSelect.addEventListener('change', changeHours);
+  endSelect.addEventListener('change', changeHours);
+  reciterSelect.addEventListener('change', function () {
+    stopAudioAttempt();
+    state.reciterUrl = reciterSelect.value;
+    saveState(); player.src = state.reciterUrl;
+    resumePosition = 0; lastPosition = 0;
+    lastProgressAt = new Date().getTime(); nextAudioRetry = 0;
+    state.userPaused = false;
+    ensureAudioPlaying(true);
+  });
+  btnAudio.addEventListener('click', function () {
+    if (player.paused) {
+      state.userPaused = false;
+      nextAudioRetry = 0;
+      ensureAudioPlaying(true);
+    } else {
+      state.userPaused = true;
+      stopAudioAttempt(); ensureAudioPlaying(false);
+    }
+  });
+
+  /* Migrate legacy one-day cache without treating yesterday as today. */
+  var legacy = readJSON('madinah_timings', null);
+  if (validTimings(legacy)) cache.days[keyFromData(legacy)] = legacy;
+  function requestJSON(url, success, failure) {
+    var xhr = new XMLHttpRequest();
+    var done = false;
+    function fail() { if (!done) { done = true; failure(); } }
+    try {
+      xhr.open('GET', url, true);
+      xhr.timeout = 20000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4 || done) return;
+        if (xhr.status !== 200) { fail(); return; }
+        var json;
+        try { json = JSON.parse(xhr.responseText); } catch (error) { fail(); return; }
+        done = true; success(json);
+      };
+      xhr.onerror = fail; xhr.ontimeout = fail; xhr.onabort = fail;
+      xhr.send();
+    } catch (error) { fail(); }
+  }
+  function pruneCache() {
+    var keys = Object.keys(cache.days).sort();
+    /* Retain at most 95 dates; never persist an unbounded response history. */
+    while (keys.length > 95) delete cache.days[keys.shift()];
+  }
+  function fetchMonth(year, month, force) {
+    var id = year + '-' + pad(month);
+    var now = new Date().getTime();
+    if (inFlight[id] || (!force && lastRequests[id] && now - lastRequests[id] < 3600000)) return;
+    inFlight[id] = true; lastRequests[id] = now;
+    var url = 'https://api.aladhan.com/v1/calendarByCity/' + year + '/' + month + '?city=Madinah&country=Saudi%20Arabia&method=4';
+    requestJSON(url, function (json) {
+      inFlight[id] = false;
+      var accepted = 0;
+      if (json && json.code === 200 && Object.prototype.toString.call(json.data) === '[object Array]') {
+        for (var i = 0; i < json.data.length; i++) {
+          var data = json.data[i], key = keyFromData(data);
+          if (validTimings(data) && key.substring(0, 7) === id) { cache.days[key] = data; accepted++; }
+        }
+      }
+      prayerNetworkOK = accepted > 0;
+      if (accepted) {
+        pruneCache(); putStored('madinah_calendar_v2', JSON.stringify(cache));
+        renderedKey = ''; selectToday();
+      }
+      updateScheduleUI(); tick();
+    }, function () {
+      inFlight[id] = false; prayerNetworkOK = false;
+      selectToday(); updateScheduleUI();
+    });
+  }
+  function fetchPrayerTimes(force) {
+    var now = new Date();
+    if (!validClock(now)) { updateScheduleUI(); return; }
+    var md = madinahDate(now);
+    fetchMonth(md.getUTCFullYear(), md.getUTCMonth() + 1, force === true);
+    /* Cache next month too, so month-end/tomorrow Fajr survives network loss. */
+    var next = new Date(Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1));
+    fetchMonth(next.getUTCFullYear(), next.getUTCMonth() + 1, force === true);
+  }
+  function renderTimings(data, stale) {
+    for (var i = 0; i < prayerOrder.length; i++) {
+      var name = prayerOrder[i];
+      document.getElementById('time-' + name).textContent = data ? format12(data.timings[name]) : '--:--';
+    }
+    var h = data && data.date && data.date.hijri;
+    document.getElementById('hijri-text').textContent = h ?
+      ((h.weekday && h.weekday.ar) || '') + ' ' + h.day + ' ' + ((h.month && h.month.ar) || '') + ' ' + h.year + ' هـ' + (stale ? ' (محفوظ)' : '') : 'التاريخ الهجري بانتظار المواقيت';
+  }
+  function selectToday() {
+    var now = new Date(), key = dateKey(madinahDate(now));
+    var fresh = validClock(now) && validTimings(cache.days[key]) && keyFromData(cache.days[key]) === key;
+    todayTimings = fresh ? cache.days[key] : null;
+    var latest = null;
+    if (!fresh) {
+      var keys = Object.keys(cache.days).sort();
+      for (var i = keys.length - 1; i >= 0; i--) {
+        if ((!validClock(now) || keys[i] <= key) && validTimings(cache.days[keys[i]]) && keyFromData(cache.days[keys[i]]) === keys[i]) { latest = cache.days[keys[i]]; break; }
+      }
+    }
+    var shown = todayTimings || latest;
+    var renderKey = (shown ? keyFromData(shown) : 'empty') + (fresh ? ':fresh' : ':stale');
+    if (renderedKey !== renderKey) { renderedKey = renderKey; renderTimings(shown, !fresh); fitHeader(); }
+    document.getElementById('cache-warning').textContent = !validClock(now) ? 'ساعة النظام غير صحيحة: الجدولة والتنبيهات معلقة حتى ضبطها' :
+      fresh ? '' : shown ? 'مواقيت محفوظة ليوم ' + keyFromData(shown) + '؛ تنبيه الأذان والعد التنازلي معلقان حتى توفر مواقيت اليوم' : 'انتظار مواقيت اليوم؛ يلزم الاتصال أول مرة لحفظ التقويم';
+  }
+  function fetchWeather() {
+    requestJSON('https://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true', function (json) {
+      if (json && json.current_weather && isFinite(Number(json.current_weather.temperature))) {
+        var temp = Math.round(Number(json.current_weather.temperature));
+        document.getElementById('weather-pill').textContent = temp + '°C المدينة';
+      }
+    }, function () { document.getElementById('weather-pill').textContent = 'الطقس غير متاح'; });
+  }
+  function resetCountdown(label) {
+    document.getElementById('adhan-banner').style.display = 'none';
+    document.getElementById('next-prayer-label').textContent = label;
+    document.getElementById('countdown-digits').textContent = '--:--:--';
+    for (var i = 0; i < prayerOrder.length; i++) document.getElementById('card-' + prayerOrder[i]).classList.remove('next-prayer');
+  }
+  function tick() {
+    var now = new Date(), md = madinahDate(now);
+    var key = dateKey(md), h = md.getUTCHours();
+    document.getElementById('clock-digits').textContent = pad(h % 12 || 12) + ':' + pad(md.getUTCMinutes()) + ':' + pad(md.getUTCSeconds());
+    document.getElementById('clock-ampm').textContent = h >= 12 ? 'م' : 'ص';
+    document.getElementById('greg-text').textContent = md.getUTCDate() + ' ' + monthsAr[md.getUTCMonth()] + ' ' + md.getUTCFullYear() + ' م — توقيت المدينة';
+    if (key !== lastDayKey) {
+      lastDayKey = key; selectToday(); fetchPrayerTimes(false); updateScheduleUI();
+    }
+    /* Run schedule every second; native recheck is independent of JS timers. */
+    if (state.isSleeping === isWithinSchedule(now)) ensureAudioPlaying(false);
+    if (!validClock(now) || !todayTimings) { resetCountdown('مواقيت اليوم غير متاحة'); return; }
+    var midnight = Date.UTC(md.getUTCFullYear(), md.getUTCMonth(), md.getUTCDate()) - 10800000;
+    var nextKey = null, minDiff = Infinity, adhan = null;
+    for (var p = 0; p < prayerOrder.length; p++) document.getElementById('card-' + prayerOrder[p]).classList.remove('next-prayer');
+    /* Sunrise is displayed, but never called a prayer or an adhan. */
+    for (var j = 0; j < prayersOnly.length; j++) {
+      var name = prayersOnly[j];
+      var diff = Math.floor((midnight + minutesFromTime(todayTimings.timings[name]) * 60000 - now.getTime()) / 1000);
+      if (diff <= 0 && diff > -120) adhan = name;
+      if (diff > 0 && diff < minDiff) { minDiff = diff; nextKey = name; }
+    }
+    var banner = document.getElementById('adhan-banner');
+    banner.style.display = adhan ? 'block' : 'none';
+    if (adhan) banner.textContent = 'حان الآن موعد أذان ' + prayerNamesAr[adhan];
+    if (!nextKey) {
+      var tomorrowKey = dateKey(new Date(md.getTime() + 86400000));
+      var tomorrow = cache.days[tomorrowKey];
+      if (!validTimings(tomorrow) || keyFromData(tomorrow) !== tomorrowKey) {
+        document.getElementById('next-prayer-label').textContent = 'فجر الغد بانتظار مواقيته';
+        document.getElementById('countdown-digits').textContent = '--:--:--';
+        return;
+      }
+      nextKey = 'Fajr';
+      minDiff = Math.floor((midnight + 86400000 + minutesFromTime(tomorrow.timings.Fajr) * 60000 - now.getTime()) / 1000);
+    }
+    document.getElementById('card-' + nextKey).classList.add('next-prayer');
+    document.getElementById('next-prayer-label').textContent = 'المتبقي لصلاة ' + prayerNamesAr[nextKey];
+    document.getElementById('countdown-digits').textContent = pad(Math.floor(minDiff / 3600)) + ':' + pad(Math.floor(minDiff % 3600 / 60)) + ':' + pad(minDiff % 60);
+  }
+  function fitHeader() {
+    var bar = document.querySelector('.top-bar');
+    var title = document.querySelector('.title-box h1');
+    var hijri = document.getElementById('hijri-text');
+    var width = window.innerWidth || document.documentElement.clientWidth;
+    var size = Math.min(35, width * 0.021);
+    title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.9) + 'px';
+    /* Never wrap the title/date; reduce text only if a small display needs it. */
+    var attempts = 0;
+    while (bar.scrollWidth > bar.clientWidth && size > 9 && attempts < 30) {
+      size -= 1; attempts++;
+      title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.9) + 'px';
+    }
+  }
+  var shiftIndex = 0;
+  var shifts = ['translate(0px, 0px)', 'translate(2px, 2px)', 'translate(-2px, 2px)', 'translate(-2px, -2px)', 'translate(2px, -2px)'];
+  setInterval(function () {
+    shiftIndex = (shiftIndex + 1) % shifts.length;
+    var container = document.getElementById('app-container');
+    container.style.transform = shifts[shiftIndex];
+    container.style.webkitTransform = shifts[shiftIndex];
+  }, 600000);
+  setInterval(function () { ensureAudioPlaying(false); }, 15000);
+  setInterval(function () { fetchPrayerTimes(true); }, 3600000);
+  setInterval(fetchWeather, 1800000);
+  window.addEventListener('online', function () {
+    online = true; nextAudioRetry = 0;
+    fetchPrayerTimes(true); fetchWeather(); ensureAudioPlaying(true); updateScheduleUI();
+  });
+  window.addEventListener('offline', function () { online = false; prayerNetworkOK = false; updateScheduleUI(); });
+  window.addEventListener('resize', fitHeader);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { tick(); ensureAudioPlaying(false); }
+  });
+  selectToday(); syncNativeSchedule(); updateScheduleUI(); fetchWeather();
+  setInterval(tick, 1000); tick(); fitHeader();
+  setTimeout(function () { ensureAudioPlaying(false); }, 1500);
+})();
+</script>
+</body>
+</html>

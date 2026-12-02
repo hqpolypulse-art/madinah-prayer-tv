@@ -1,0 +1,11 @@
+# Test dependencies
+node_modules/
+
+# Generated Android build outputs and local keys
+.gradle/
+app/
+gradle-6.5/
+gradle-6.5-bin.zip
+*.apk
+*.keystore
+local.properties
