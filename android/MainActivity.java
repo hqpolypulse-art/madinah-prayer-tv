@@ -27,6 +27,8 @@ import android.webkit.WebViewClient;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -34,7 +36,8 @@ import java.util.Calendar;
 import java.util.TimeZone;
 
 public class MainActivity extends Activity {
-    private static final String LOCAL_URL = "file:///android_asset/index.html";
+    private static final String REMOTE_URL = "https://madinah-prayer-tv.pages.dev/index.html";
+    private static final String ASSET_URL = "file:///android_asset/index.html";
     private static final String BRIDGE_NAME = "AndroidBridge";
     private static final String PREFS_NAME = "madinah_screen_schedule";
     private static final long RECHECK_MS = 15000L;
@@ -51,6 +54,7 @@ public class MainActivity extends Activity {
     private PowerManager.WakeLock legacyScreenWakeLock;
     private MediaPlayer nativePlayer;
     private String currentAudioUrl = "";
+    private String cachedLocalUrl = ASSET_URL;
     private boolean nativeAudioRequested = false;
     private boolean nativeAudioPlaying = false;
     private boolean scheduleEnabled;
@@ -85,6 +89,11 @@ public class MainActivity extends Activity {
             scheduleEnabled = false;
             startHour = 7;
             endHour = 21;
+        }
+
+        File cachedHtml = new File(getFilesDir(), "cached_index.html");
+        if (cachedHtml.exists() && cachedHtml.length() > 1000) {
+            cachedLocalUrl = Uri.fromFile(cachedHtml).toString();
         }
 
         PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
@@ -130,9 +139,67 @@ public class MainActivity extends Activity {
             webView.setWebViewClient(new RestrictedWebViewClient());
         }
         webView.addJavascriptInterface(bridge, BRIDGE_NAME);
-        webView.loadUrl(LOCAL_URL);
+        webView.loadUrl(cachedLocalUrl);
+        syncRemotePageInBackground(cachedHtml);
         applyAwake(true);
         handler.post(scheduleCheck);
+    }
+
+    private void syncRemotePageInBackground(final File targetFile) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL(REMOTE_URL);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(15000);
+                    conn.setRequestMethod("GET");
+                    if (conn.getResponseCode() == 200) {
+                        BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                        StringBuilder sb = new StringBuilder();
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line).append('\n');
+                        }
+                        reader.close();
+                        String newHtml = sb.toString();
+                        if (newHtml.contains("MadinahTV") && newHtml.length() > 1000) {
+                            String oldHtml = "";
+                            if (targetFile.exists()) {
+                                BufferedReader oldReader = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(targetFile), "UTF-8"));
+                                StringBuilder oldSb = new StringBuilder();
+                                while ((line = oldReader.readLine()) != null) {
+                                    oldSb.append(line).append('\n');
+                                }
+                                oldReader.close();
+                                oldHtml = oldSb.toString();
+                            }
+                            if (!newHtml.equals(oldHtml)) {
+                                FileOutputStream fos = new FileOutputStream(targetFile);
+                                fos.write(newHtml.getBytes("UTF-8"));
+                                fos.close();
+                                cachedLocalUrl = Uri.fromFile(targetFile).toString();
+                                handler.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (webView != null && !destroyed) {
+                                            webView.loadUrl(cachedLocalUrl);
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+            }
+        }).start();
     }
 
     @Override
@@ -279,14 +346,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static boolean isTrustedDocument(String url) {
+    private boolean isTrustedDocument(String url) {
         if (url == null) {
             return false;
         }
-        return LOCAL_URL.equals(url) || url.startsWith(LOCAL_URL + "#");
+        return ASSET_URL.equals(url) || url.startsWith(ASSET_URL + "#")
+                || cachedLocalUrl.equals(url) || url.startsWith(cachedLocalUrl + "#");
     }
 
-    private static WebResourceResponse filterResource(String url) {
+    private WebResourceResponse filterResource(String url) {
         if (isTrustedDocument(url)) {
             return null;
         }
