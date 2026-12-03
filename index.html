@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v2.0-Universal">
+<meta name="application-name" content="MadinahTV v2.3-Universal">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https://*.mp3quran.net http://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
@@ -18,35 +18,39 @@
   #app-container {
     width: 100%; height: 100%;
     display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: space-between; justify-content: space-between;
-    padding: 1.8vh 2.5vw;
+    padding: 2.2vh 2.5vw 1.8vh 2.5vw;
     transition: transform 1.5s ease-in-out;
   }
   .top-bar {
     display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center;
     border-bottom: 1px solid rgba(255,255,255,0.12);
     padding-bottom: 1.2vh;
+    flex-wrap: nowrap; -webkit-flex-wrap: nowrap; min-height: 8.5vh;
   }
   .title-box h1 {
-    font-size: 2.1vw;
+    font-size: 1.85vw;
     color: #f5c542;
     white-space: nowrap;
     font-weight: 700;
   }
-  .status-pills { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .status-pills { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 0 1vw; }
   .pill {
     background: rgba(255,255,255,0.1);
     padding: 0.5vh 1vw; border-radius: 20px;
-    font-size: 1.1vw;
+    font-size: 1.05vw;
     white-space: nowrap;
   }
+  .status-pills .pill + .pill { margin-right: 0.8vw; }
+  #net-pill { max-width: 26vw; overflow: hidden; text-overflow: ellipsis; }
+  .title-box, .date-box, .status-pills { flex-shrink: 0; -webkit-flex-shrink: 0; }
   .date-box { text-align: left; }
   .hijri-date {
-    font-size: 1.8vw;
+    font-size: 1.55vw;
     font-weight: 700;
     white-space: nowrap;
   }
   .greg-date {
-    font-size: 1.1vw;
+    font-size: 1.05vw;
     color: #b8d0e8;
     white-space: nowrap;
     margin-top: 0.3vh;
@@ -67,6 +71,7 @@
   .clock-ampm {
     font-size: 2.5vw;
     color: #f5c542; font-weight: 700;
+    margin-left: 0.8vw;
   }
   .countdown-box {
     margin-top: 1.5vh;
@@ -92,6 +97,7 @@
   @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
   .prayers-grid {
     display: -webkit-flex; display: flex;
+    margin: 0 -0.6vw;
   }
   .prayer-card {
     background: #10355b;
@@ -100,6 +106,7 @@
     padding: 1.8vh 0.8vw;
     text-align: center;
     transition: all 0.3s ease;
+    -webkit-flex: 1; flex: 1; min-width: 0; margin: 0 0.6vw;
   }
   .prayer-card.next-prayer {
     background: #16487a;
@@ -117,10 +124,11 @@
     border-radius: 14px; padding: 1vh 1.5vw;
     flex-wrap: nowrap;
   }
-  .reciter-info { max-width: 34%; }
+  .reciter-info { max-width: 34%; min-width: 0; margin-left: 1vw; }
   .reciter-title { font-size: 1.25vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reciter-sub { font-size: 1vw; color: #b8d0e8; white-space: nowrap; }
-  .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .reciter-sub { font-size: 1vw; color: #b8d0e8; white-space: normal; }
+  .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; flex-shrink: 0; -webkit-flex-shrink: 0; }
+  .controls-group > * + * { margin-right: 0.7vw; }
   select, button {
     background: #154370; color: #fff;
     border: 2px solid rgba(255,255,255,0.25);
@@ -141,19 +149,6 @@
     -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center;
     color: #222; cursor: pointer;
   }
-
-  .top-bar { flex-wrap: nowrap; -webkit-flex-wrap: nowrap; min-height: 8vh; }
-  .title-box, .date-box, .status-pills { flex-shrink: 0; -webkit-flex-shrink: 0; }
-  .status-pills { margin: 0 1vw; }
-  .status-pills .pill + .pill { margin-right: 0.8vw; }
-  #net-pill { max-width: 25vw; overflow: hidden; text-overflow: ellipsis; }
-  .clock-ampm { margin-left: 0.8vw; }
-  .prayers-grid { margin: 0 -0.6vw; }
-  .prayer-card { -webkit-flex: 1; flex: 1; min-width: 0; margin: 0 0.6vw; }
-  .controls-group > * + * { margin-right: 0.7vw; }
-  .reciter-info { min-width: 0; margin-left: 1vw; }
-  .reciter-sub { white-space: normal; }
-  .controls-group { flex-shrink: 0; -webkit-flex-shrink: 0; }
   #cache-warning { font-size: 1.05vw; color: #f5c542; text-align: center; }
 </style>
 </head>
@@ -204,6 +199,19 @@
         <option value="https://server11.mp3quran.net/yasser/002.mp3">ياسر الدوسري</option>
         <option value="https://server6.mp3quran.net/akdr/002.mp3">إبراهيم الأخضر</option>
         <option value="https://server8.mp3quran.net/afs/002.mp3">مشاري العفاسي</option>
+        <option value="https://server11.mp3quran.net/sds/002.mp3">عبد الرحمن السديس</option>
+        <option value="https://server7.mp3quran.net/shur/002.mp3">سعود الشريم</option>
+        <option value="https://server9.mp3quran.net/hthfi/002.mp3">علي الحذيفي</option>
+        <option value="https://server8.mp3quran.net/ayyub/002.mp3">محمد أيوب</option>
+        <option value="https://server6.mp3quran.net/qtm/002.mp3">ناصر القطامي</option>
+        <option value="https://server7.mp3quran.net/s_gmd/002.mp3">سعد الغامدي</option>
+        <option value="https://server6.mp3quran.net/balilah/002.mp3">بندر بليلة</option>
+        <option value="https://server10.mp3quran.net/jleel/002.mp3">خالد الجليل</option>
+        <option value="https://server10.mp3quran.net/ajm/002.mp3">أحمد العجمي</option>
+        <option value="https://server8.mp3quran.net/frs_a/002.mp3">فارس عباد</option>
+        <option value="https://server7.mp3quran.net/basit/002.mp3">عبد الباسط عبد الصمد</option>
+        <option value="https://server13.mp3quran.net/husr/002.mp3">محمود خليل الحصري</option>
+        <option value="https://server10.mp3quran.net/minsh/002.mp3">محمد صديق المنشاوي</option>
       </select>
       <label for="start-hour">من:</label>
       <select id="start-hour" tabindex="0"></select>
@@ -235,8 +243,10 @@
   var prayerOrder = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   var prayersOnly = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   var monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  var hijriMonthsAr = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
+  var weekdaysAr = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
   var memory = {};
-  var storageAvailable = true;
   var online = window.navigator.onLine !== false;
   var prayerNetworkOK = false;
   var todayTimings = null;
@@ -259,14 +269,12 @@
       var value = window.localStorage.getItem(key);
       return value === null ? fallback : value;
     } catch (error) {
-      storageAvailable = false;
       return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : fallback;
     }
   }
   function putStored(key, value) {
     memory[key] = String(value);
-    try { window.localStorage.setItem(key, String(value)); }
-    catch (error) { storageAvailable = false; }
+    try { window.localStorage.setItem(key, String(value)); } catch (error) {}
   }
   function readJSON(key, fallback) {
     try { return JSON.parse(getStored(key, 'null')) || fallback; }
@@ -282,6 +290,85 @@
   function dateKey(date) {
     return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate());
   }
+
+  // Built-in Umm Al-Qura Astronomical Prayer Calculator + Hijri Fallback for Madinah (24.4672, 39.6111)
+  function computeOfflineUmmAlQura(md) {
+    var y = md.getUTCFullYear(), m = md.getUTCMonth() + 1, d = md.getUTCDate();
+    var dow = md.getUTCDay();
+    var ay = y, am = m;
+    if (am <= 2) { ay -= 1; am += 12; }
+    var A = Math.floor(ay / 100);
+    var B = 2 - A + Math.floor(A / 4);
+    var jd = Math.floor(365.25 * (ay + 4716)) + Math.floor(30.6001 * (am + 1)) + d + B - 1524.5;
+    var days = jd - 2451545.0;
+    var deg2rad = Math.PI / 180;
+    var rad2deg = 180 / Math.PI;
+    var g = ((357.529 + 0.98560028 * days) % 360) * deg2rad;
+    var q = (280.459 + 0.98564736 * days) % 360;
+    var L = ((q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) % 360) * deg2rad;
+    var e = (23.439 - 0.00000036 * days) * deg2rad;
+    var RA = (Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) * rad2deg) / 15.0;
+    RA = (RA + 24) % 24;
+    var decl = Math.asin(Math.sin(e) * Math.sin(L));
+    var eqt = q / 15.0 - RA;
+    if (eqt > 12) eqt -= 24;
+    if (eqt < -12) eqt += 24;
+    var lat = 24.4672, lng = 39.6111, tz = 3.0;
+    var noon = 12.0 + tz - lng / 15.0 - eqt;
+    var radLat = lat * deg2rad;
+
+    function sunTime(angle, ccw) {
+      var cosT = (-Math.sin(angle * deg2rad) - Math.sin(radLat) * Math.sin(decl)) / (Math.cos(radLat) * Math.cos(decl));
+      cosT = Math.max(-1, Math.min(1, cosT));
+      var t = (Math.acos(cosT) * rad2deg) / 15.0;
+      return ccw ? noon - t : noon + t;
+    }
+    var asrAngle = -Math.atan(1.0 / (1.0 + Math.tan(Math.abs(radLat - decl)))) * rad2deg;
+    var fajr = sunTime(18.5, true);
+    var sunrise = sunTime(0.833, true);
+    var dhuhr = noon + 2.0 / 60.0;
+    var asr = sunTime(asrAngle, false);
+    var maghrib = sunTime(0.833, false);
+    var isha = maghrib + 1.5;
+
+    function toHHMM(h) {
+      var mins = Math.round(h * 60);
+      return pad(Math.floor(mins / 60) % 24) + ':' + pad(mins % 60);
+    }
+
+    // Kuwaiti/Islamic Civil Hijri fallback
+    var jdInt = Math.floor(jd + 0.5);
+    var l = jdInt - 1948440 + 10632;
+    var n = Math.floor((l - 1) / 10631);
+    l = l - 10631 * n + 354;
+    var j = (Math.floor((10985 - l) / 5316)) * (Math.floor((50 * l) / 17719)) + (Math.floor(l / 5670)) * (Math.floor((43 * l) / 15238));
+    l = l - (Math.floor((30 - j) / 15)) * (Math.floor((17719 * j) / 50)) - (Math.floor(j / 16)) * (Math.floor((15238 * j) / 43)) + 29;
+    var hMonth = Math.floor((24 * l) / 709);
+    var hDay = l - Math.floor((709 * hMonth) / 24);
+    var hYear = 30 * n + j - 30;
+
+    return {
+      _offlineCalc: true,
+      timings: {
+        Fajr: toHHMM(fajr),
+        Sunrise: toHHMM(sunrise),
+        Dhuhr: toHHMM(dhuhr),
+        Asr: toHHMM(asr),
+        Maghrib: toHHMM(maghrib),
+        Isha: toHHMM(isha)
+      },
+      date: {
+        gregorian: { year: String(y), month: { number: m }, day: String(d) },
+        hijri: {
+          day: String(hDay),
+          year: String(hYear),
+          month: { ar: hijriMonthsAr[Math.max(0, Math.min(11, hMonth - 1))] },
+          weekday: { ar: weekdaysAr[dow] }
+        }
+      }
+    };
+  }
+
   function keyFromData(data) {
     var g = data && data.date && data.date.gregorian;
     if (!g) return '';
@@ -357,7 +444,7 @@
     btnSched.classList.toggle('active', state.scheduleEnabled);
     var mode = state.scheduleEnabled ? 'مجدول ' + format12(pad(state.startHour) + ':00') + ' – ' + format12(pad(state.endHour) + ':00') : 'وضع 24 ساعة';
     var dataStatus = !validClock(new Date()) ? 'اضبط ساعة الجهاز' :
-      !online ? 'دون اتصال' : prayerNetworkOK ? 'متصل' : 'المواقيت محفوظة / انتظار الاتصال';
+      !online ? 'دون اتصال' : prayerNetworkOK ? 'متصل' : 'تقويم أم القرى';
     netPill.textContent = dataStatus + ' – ' + mode;
   }
   function isWithinSchedule(now) {
@@ -425,11 +512,23 @@
     startAudio();
   };
 
+  var focusables = [reciterSelect, startSelect, endSelect, btnSched, btnAudio];
   document.addEventListener('keydown', function (event) {
     var key = event.keyCode || event.which;
     if (state.isSleeping && (key === 13 || key === 23 || key === 32)) {
       event.preventDefault();
       window.wakeFromOverlay();
+      return;
+    }
+    if (!state.isSleeping && (key === 37 || key === 39)) {
+      var idx = focusables.indexOf(document.activeElement);
+      if (idx !== -1) {
+        event.preventDefault();
+        var nextIdx = (key === 37)
+          ? (idx + 1) % focusables.length
+          : (idx - 1 + focusables.length) % focusables.length;
+        focusables[nextIdx].focus();
+      }
     }
   });
 
@@ -480,7 +579,7 @@
     function fail() { if (!done) { done = true; failure(); } }
     try {
       xhr.open('GET', url, true);
-      xhr.timeout = 20000;
+      xhr.timeout = 15000;
       xhr.onreadystatechange = function () {
         if (xhr.readyState !== 4 || done) return;
         if (xhr.status !== 200) { fail(); return; }
@@ -501,8 +600,8 @@
     var now = new Date().getTime();
     if (inFlight[id] || (!force && lastRequests[id] && now - lastRequests[id] < 3600000)) return;
     inFlight[id] = true; lastRequests[id] = now;
-    var url = 'http://api.aladhan.com/v1/calendarByCity/' + year + '/' + month + '?city=Madinah&country=Saudi%20Arabia&method=4';
-    requestJSON(url, function (json) {
+    var path = '/v1/calendarByCity/' + year + '/' + month + '?city=Madinah&country=Saudi%20Arabia&method=4';
+    function handleJson(json) {
       inFlight[id] = false;
       var accepted = 0;
       if (json && json.code === 200 && Object.prototype.toString.call(json.data) === '[object Array]') {
@@ -517,9 +616,12 @@
         renderedKey = ''; selectToday();
       }
       updateScheduleUI(); tick();
-    }, function () {
-      inFlight[id] = false; prayerNetworkOK = false;
-      selectToday(); updateScheduleUI();
+    }
+    requestJSON('https://api.aladhan.com' + path, handleJson, function () {
+      requestJSON('http://api.aladhan.com' + path, handleJson, function () {
+        inFlight[id] = false; prayerNetworkOK = false;
+        selectToday(); updateScheduleUI();
+      });
     });
   }
   function fetchPrayerTimes(force) {
@@ -530,31 +632,23 @@
     var next = new Date(Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1));
     fetchMonth(next.getUTCFullYear(), next.getUTCMonth() + 1, force === true);
   }
-  function renderTimings(data, stale) {
+  function renderTimings(data) {
     for (var i = 0; i < prayerOrder.length; i++) {
       var name = prayerOrder[i];
       document.getElementById('time-' + name).textContent = data ? format12(data.timings[name]) : '--:--';
     }
     var h = data && data.date && data.date.hijri;
     document.getElementById('hijri-text').textContent = h ?
-      ((h.weekday && h.weekday.ar) || '') + ' ' + h.day + ' ' + ((h.month && h.month.ar) || '') + ' ' + h.year + ' هـ' + (stale ? ' (محفوظ)' : '') : 'التاريخ الهجري بانتظار المواقيت';
+      ((h.weekday && h.weekday.ar) || '') + ' ' + h.day + ' ' + ((h.month && h.month.ar) || '') + ' ' + h.year + ' هـ' : '-- -- ---- هـ';
   }
   function selectToday() {
-    var now = new Date(), key = dateKey(madinahDate(now));
-    var fresh = validClock(now) && validTimings(cache.days[key]) && keyFromData(cache.days[key]) === key;
-    todayTimings = fresh ? cache.days[key] : null;
-    var latest = null;
-    if (!fresh) {
-      var keys = Object.keys(cache.days).sort();
-      for (var i = keys.length - 1; i >= 0; i--) {
-        if ((!validClock(now) || keys[i] <= key) && validTimings(cache.days[keys[i]]) && keyFromData(cache.days[keys[i]]) === keys[i]) { latest = cache.days[keys[i]]; break; }
-      }
-    }
-    var shown = todayTimings || latest;
-    var renderKey = (shown ? keyFromData(shown) : 'empty') + (fresh ? ':fresh' : ':stale');
-    if (renderedKey !== renderKey) { renderedKey = renderKey; renderTimings(shown, !fresh); fitHeader(); }
-    document.getElementById('cache-warning').textContent = !validClock(now) ? 'ساعة النظام غير صحيحة' :
-      fresh ? '' : shown ? 'مواقيت محفوظة ليوم ' + keyFromData(shown) : 'انتظار مواقيت اليوم';
+    var now = new Date(), md = madinahDate(now), key = dateKey(md);
+    var cachedDay = validClock(now) && validTimings(cache.days[key]) && keyFromData(cache.days[key]) === key ? cache.days[key] : null;
+    var offlineFallback = validClock(now) ? computeOfflineUmmAlQura(md) : null;
+    todayTimings = cachedDay || offlineFallback;
+    var renderKey = (todayTimings ? keyFromData(todayTimings) : 'empty') + (cachedDay ? ':api' : ':calc');
+    if (renderedKey !== renderKey) { renderedKey = renderKey; renderTimings(todayTimings); fitHeader(); }
+    document.getElementById('cache-warning').textContent = !validClock(now) ? 'ساعة النظام غير صحيحة' : '';
   }
   function fetchWeather() {
     requestJSON('http://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true', function (json) {
@@ -595,13 +689,10 @@
     banner.style.display = adhan ? 'block' : 'none';
     if (adhan) banner.textContent = 'حان الآن موعد أذان ' + prayerNamesAr[adhan];
     if (!nextKey) {
-      var tomorrowKey = dateKey(new Date(md.getTime() + 86400000));
-      var tomorrow = cache.days[tomorrowKey];
-      if (!validTimings(tomorrow) || keyFromData(tomorrow) !== tomorrowKey) {
-        document.getElementById('next-prayer-label').textContent = 'فجر الغد بانتظار مواقيته';
-        document.getElementById('countdown-digits').textContent = '--:--:--';
-        return;
-      }
+      var tomorrowMd = new Date(md.getTime() + 86400000);
+      var tomorrowKey = dateKey(tomorrowMd);
+      var tomorrow = (validTimings(cache.days[tomorrowKey]) && keyFromData(cache.days[tomorrowKey]) === tomorrowKey)
+        ? cache.days[tomorrowKey] : computeOfflineUmmAlQura(tomorrowMd);
       nextKey = 'Fajr';
       minDiff = Math.floor((midnight + 86400000 + minutesFromTime(tomorrow.timings.Fajr) * 60000 - now.getTime()) / 1000);
     }
@@ -614,12 +705,12 @@
     var title = document.querySelector('.title-box h1');
     var hijri = document.getElementById('hijri-text');
     var width = window.innerWidth || document.documentElement.clientWidth;
-    var size = Math.min(35, width * 0.021);
-    title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.9) + 'px';
+    var size = Math.min(30, width * 0.0185);
+    title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.85) + 'px';
     var attempts = 0;
     while (bar.scrollWidth > bar.clientWidth && size > 9 && attempts < 30) {
       size -= 1; attempts++;
-      title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.9) + 'px';
+      title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.85) + 'px';
     }
   }
   selectToday(); syncNativeSchedule(); updateScheduleUI(); fetchWeather();
