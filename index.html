@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v2.3-Universal">
+<meta name="application-name" content="MadinahTV v2.5-Universal">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https://*.mp3quran.net http://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
@@ -121,20 +121,22 @@
     display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center;
     background: rgba(7, 27, 48, 0.85);
     border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 14px; padding: 1vh 1.5vw;
+    border-radius: 14px; padding: 1vh 1.2vw;
     flex-wrap: nowrap;
   }
-  .reciter-info { max-width: 34%; min-width: 0; margin-left: 1vw; }
-  .reciter-title { font-size: 1.25vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reciter-sub { font-size: 1vw; color: #b8d0e8; white-space: normal; }
+  .reciter-info { max-width: 28%; min-width: 0; margin-left: 0.8vw; }
+  .reciter-title { font-size: 1.15vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reciter-sub { font-size: 0.95vw; color: #b8d0e8; white-space: normal; }
   .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; flex-shrink: 0; -webkit-flex-shrink: 0; }
-  .controls-group > * + * { margin-right: 0.7vw; }
+  .controls-group > * + * { margin-right: 0.5vw; }
+  .controls-group label { font-size: 0.95vw; }
   select, button {
     background: #154370; color: #fff;
     border: 2px solid rgba(255,255,255,0.25);
-    border-radius: 8px; padding: 0.7vh 0.9vw;
-    font-size: 1.05vw;
+    border-radius: 8px; padding: 0.65vh 0.75vw;
+    font-size: 0.95vw;
     cursor: pointer; outline: none;
+    white-space: nowrap;
   }
   select:focus, button:focus {
     border: 3px solid #f5c542 !important;
@@ -143,6 +145,7 @@
   .btn-audio { background: #f5c542; color: #071b30; font-weight: 700; }
   .btn-audio.playing { background: #e67e22; color: #fff; }
   .btn-sched.active { background: #2ecc71; color: #071b30; font-weight: 700; }
+  .btn-loop.active { background: #2ecc71; color: #071b30; font-weight: 700; }
   #sleep-overlay {
     display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
     background: #000000; z-index: 9999;
@@ -160,7 +163,7 @@
     </div>
     <div class="status-pills">
       <div class="pill" id="weather-pill">الطقس بانتظار الاتصال</div>
-      <div class="pill" id="net-pill">وضع 24 ساعة</div>
+      <div class="pill" id="net-pill">إغلاق بعد البقرة</div>
     </div>
     <div class="date-box">
       <div class="hijri-date" id="hijri-text">-- -- ---- هـ</div>
@@ -190,7 +193,7 @@
   <div class="bottom-bar">
     <div class="reciter-info">
       <div class="reciter-title">سورة البقرة للرقية الشرعية</div>
-      <div class="reciter-sub" id="audio-status-text">جارٍ تحميل التلاوة المستمرة...</div>
+      <div class="reciter-sub" id="audio-status-text">جارٍ تحميل التلاوة...</div>
     </div>
     <div class="controls-group">
       <label for="reciter-select">الشيخ:</label>
@@ -213,11 +216,12 @@
         <option value="https://server13.mp3quran.net/husr/002.mp3">محمود خليل الحصري</option>
         <option value="https://server10.mp3quran.net/minsh/002.mp3">محمد صديق المنشاوي</option>
       </select>
+      <button id="toggle-loop" class="btn-loop" tabindex="0">الوضع: إغلاق بعد البقرة</button>
       <label for="start-hour">من:</label>
       <select id="start-hour" tabindex="0"></select>
       <label for="end-hour">إلى:</label>
       <select id="end-hour" tabindex="0"></select>
-      <button id="toggle-schedule" class="btn-sched" tabindex="0">الجدولة: غير مفعلة (24س)</button>
+      <button id="toggle-schedule" class="btn-sched" tabindex="0">الجدولة: غير مفعلة</button>
       <button id="toggle-audio" class="btn-audio" tabindex="0">تشغيل الصوت</button>
     </div>
   </div>
@@ -225,12 +229,13 @@
 <div id="sleep-overlay" role="button" tabindex="0" aria-label="إيقاظ مؤقت لمدة خمس دقائق" onclick="wakeFromOverlay()">
   <div style="font-size: 1.2rem;">وضع الراحة حسب الجدولة (اضغط للإيقاظ المؤقت 5 دقائق)</div>
 </div>
-<audio id="quran-player" preload="auto" loop playsinline></audio>
+<audio id="quran-player" preload="auto" playsinline></audio>
 <script>
 (function () {
   'use strict';
   var player = document.getElementById('quran-player');
   var reciterSelect = document.getElementById('reciter-select');
+  var btnLoop = document.getElementById('toggle-loop');
   var startSelect = document.getElementById('start-hour');
   var endSelect = document.getElementById('end-hour');
   var btnSched = document.getElementById('toggle-schedule');
@@ -291,7 +296,6 @@
     return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate());
   }
 
-  // Built-in Umm Al-Qura Astronomical Prayer Calculator + Hijri Fallback for Madinah (24.4672, 39.6111)
   function computeOfflineUmmAlQura(md) {
     var y = md.getUTCFullYear(), m = md.getUTCMonth() + 1, d = md.getUTCDate();
     var dow = md.getUTCDay();
@@ -336,7 +340,6 @@
       return pad(Math.floor(mins / 60) % 24) + ':' + pad(mins % 60);
     }
 
-    // Kuwaiti/Islamic Civil Hijri fallback
     var jdInt = Math.floor(jd + 0.5);
     var l = jdInt - 1948440 + 10632;
     var n = Math.floor((l - 1) / 10631);
@@ -409,6 +412,7 @@
   }
   if (!allowedReciter) savedReciter = reciterSelect.options[0].value;
   var state = {
+    loop24h: getStored('loop_24h', 'false') === 'true',
     scheduleEnabled: getStored('sched_enabled', 'false') === 'true',
     startHour: validHour(getStored('sched_start', '7'), 7),
     endHour: validHour(getStored('sched_end', '21'), 21),
@@ -420,8 +424,10 @@
   startSelect.value = String(state.startHour);
   endSelect.value = String(state.endHour);
   reciterSelect.value = state.reciterUrl;
+  player.loop = state.loop24h;
 
   function saveState() {
+    putStored('loop_24h', state.loop24h);
     putStored('sched_enabled', state.scheduleEnabled);
     putStored('sched_start', state.startHour);
     putStored('sched_end', state.endHour);
@@ -432,17 +438,26 @@
       if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
         if (method === 'setSchedule') window.AndroidBridge.setSchedule(args[0], args[1], args[2]);
         else if (method === 'playAudio') window.AndroidBridge.playAudio(args[0]);
+        else if (method === 'setLoopMode') window.AndroidBridge.setLoopMode(args[0]);
         else window.AndroidBridge[method]();
       }
     } catch (error) {}
   }
   function syncNativeSchedule() {
     bridgeCall('setSchedule', [state.scheduleEnabled, state.startHour, state.endHour]);
+    bridgeCall('setLoopMode', [state.loop24h]);
+  }
+  function updateLoopUI() {
+    btnLoop.textContent = state.loop24h ? 'الوضع: مستمر 24 ساعة' : 'الوضع: إغلاق بعد البقرة';
+    btnLoop.classList.toggle('active', state.loop24h);
+    player.loop = state.loop24h;
   }
   function updateScheduleUI() {
-    btnSched.textContent = state.scheduleEnabled ? 'الجدولة: مفعلة' : 'الجدولة: غير مفعلة (24س)';
+    btnSched.textContent = state.scheduleEnabled ? 'الجدولة: مفعلة' : 'الجدولة: غير مفعلة';
     btnSched.classList.toggle('active', state.scheduleEnabled);
-    var mode = state.scheduleEnabled ? 'مجدول ' + format12(pad(state.startHour) + ':00') + ' – ' + format12(pad(state.endHour) + ':00') : 'وضع 24 ساعة';
+    var mode = state.scheduleEnabled
+      ? 'مجدول ' + format12(pad(state.startHour) + ':00') + ' – ' + format12(pad(state.endHour) + ':00')
+      : (state.loop24h ? 'مستمر 24 ساعة' : 'يغلق بعد السورة');
     var dataStatus = !validClock(new Date()) ? 'اضبط ساعة الجهاز' :
       !online ? 'دون اتصال' : prayerNetworkOK ? 'متصل' : 'تقويم أم القرى';
     netPill.textContent = dataStatus + ' – ' + mode;
@@ -468,18 +483,33 @@
     statusText.textContent = msg;
   }
 
+  function handleAudioEnded() {
+    if (!state.loop24h) {
+      showStopped('انتهت التلاوة — جارٍ إغلاق التطبيق...');
+      if (window.AndroidBridge && typeof window.AndroidBridge.closeApp === 'function') {
+        bridgeCall('closeApp');
+      } else {
+        try { window.close(); } catch (e) {}
+      }
+    }
+  }
+  player.addEventListener('ended', handleAudioEnded);
+
   window.onNativeAudioState = function (st) {
     if (st === 'playing') showPlaying();
     else if (st === 'loading') statusText.textContent = 'جارٍ تحميل التلاوة...';
+    else if (st === 'ended') handleAudioEnded();
     else if (st === 'error') showStopped('تعذر تحميل التلاوة؛ تحقق من الإنترنت');
     else showStopped('تم إيقاف الصوت');
   };
 
   function startAudio() {
     if (state.userPaused || !isWithinSchedule(new Date())) return;
+    bridgeCall('setLoopMode', [state.loop24h]);
     if (hasNativeBridge()) {
       bridgeCall('playAudio', [state.reciterUrl]);
     } else {
+      player.loop = state.loop24h;
       player.src = state.reciterUrl;
       var p = player.play();
       if (p && typeof p.then === 'function') {
@@ -512,7 +542,7 @@
     startAudio();
   };
 
-  var focusables = [reciterSelect, startSelect, endSelect, btnSched, btnAudio];
+  var focusables = [reciterSelect, btnLoop, startSelect, endSelect, btnSched, btnAudio];
   document.addEventListener('keydown', function (event) {
     var key = event.keyCode || event.which;
     if (state.isSleeping && (key === 13 || key === 23 || key === 32)) {
@@ -530,6 +560,14 @@
         focusables[nextIdx].focus();
       }
     }
+  });
+
+  btnLoop.addEventListener('click', function () {
+    state.loop24h = !state.loop24h;
+    saveState();
+    bridgeCall('setLoopMode', [state.loop24h]);
+    updateLoopUI();
+    updateScheduleUI();
   });
 
   btnSched.addEventListener('click', function () {
@@ -713,7 +751,7 @@
       title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.85) + 'px';
     }
   }
-  selectToday(); syncNativeSchedule(); updateScheduleUI(); fetchWeather();
+  selectToday(); syncNativeSchedule(); updateLoopUI(); updateScheduleUI(); fetchWeather();
   setInterval(tick, 1000); tick(); fitHeader();
   btnAudio.focus();
   setTimeout(function () { startAudio(); }, 1200);
