@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="application-name" content="MadinahTV v2.0-Universal">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com https://api.open-meteo.com; media-src https://*.mp3quran.net http://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https://*.mp3quran.net http://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
@@ -123,14 +123,14 @@
   .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
   select, button {
     background: #154370; color: #fff;
-    border: 1px solid rgba(255,255,255,0.25);
+    border: 2px solid rgba(255,255,255,0.25);
     border-radius: 8px; padding: 0.7vh 0.9vw;
     font-size: 1.05vw;
     cursor: pointer; outline: none;
   }
   select:focus, button:focus {
-    border: 2px solid #f5c542;
-    box-shadow: 0 0 10px rgba(245,197,66,0.6);
+    border: 3px solid #f5c542 !important;
+    box-shadow: 0 0 14px rgba(245,197,66,0.9) !important;
   }
   .btn-audio { background: #f5c542; color: #071b30; font-weight: 700; }
   .btn-audio.playing { background: #e67e22; color: #fff; }
@@ -155,29 +155,6 @@
   .reciter-sub { white-space: normal; }
   .controls-group { flex-shrink: 0; -webkit-flex-shrink: 0; }
   #cache-warning { font-size: 1.05vw; color: #f5c542; text-align: center; }
-  @media (max-width: 900px) {
-    .status-pills { flex-direction: column; -webkit-flex-direction: column; }
-    .pill { font-size: 1.3vw; padding: 0.3vh 0.5vw; }
-    .bottom-bar { flex-direction: column; -webkit-flex-direction: column; }
-    .reciter-info { max-width: 100%; text-align: center; margin: 0 0 0.5vh; }
-    .reciter-title, .reciter-sub { font-size: 1.6vw; }
-    select, button { font-size: 1.45vw; }
-    .controls-group > * + * { margin-right: 0.5vw; }
-    #cache-warning { font-size: 1.5vw; }
-  }
-  @media (orientation: portrait) {
-    .prayers-grid { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-    .prayer-card { -webkit-flex: none; flex: none; width: 31%; margin-bottom: 1vh; }
-    .prayer-name { font-size: 3vw; }
-    .prayer-time { font-size: 3.6vw; }
-    .clock-time { font-size: 14vw; }
-    .clock-ampm { font-size: 5vw; }
-    .countdown-label { font-size: 3vw; }
-    .countdown-timer { font-size: 6vw; }
-    .controls-group { -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: center; justify-content: center; }
-    select, button { font-size: 2.5vw; margin-bottom: 0.5vh; }
-    .reciter-title, .reciter-sub { font-size: 2.8vw; }
-  }
 </style>
 </head>
 <body>
@@ -218,22 +195,22 @@
   <div class="bottom-bar">
     <div class="reciter-info">
       <div class="reciter-title">سورة البقرة للرقية الشرعية</div>
-      <div class="reciter-sub" id="audio-status-text">جارٍ بدء التلاوة المستمرة (24 ساعة)</div>
+      <div class="reciter-sub" id="audio-status-text">جارٍ تحميل التلاوة المستمرة...</div>
     </div>
     <div class="controls-group">
       <label for="reciter-select">الشيخ:</label>
-      <select id="reciter-select" tabindex="1">
+      <select id="reciter-select" tabindex="0">
         <option value="https://server12.mp3quran.net/maher/002.mp3">ماهر المعيقلي</option>
         <option value="https://server11.mp3quran.net/yasser/002.mp3">ياسر الدوسري</option>
         <option value="https://server6.mp3quran.net/akdr/002.mp3">إبراهيم الأخضر</option>
         <option value="https://server8.mp3quran.net/afs/002.mp3">مشاري العفاسي</option>
       </select>
       <label for="start-hour">من:</label>
-      <select id="start-hour" tabindex="2"></select>
+      <select id="start-hour" tabindex="0"></select>
       <label for="end-hour">إلى:</label>
-      <select id="end-hour" tabindex="3"></select>
-      <button id="toggle-schedule" class="btn-sched" tabindex="4">الجدولة: غير مفعلة (24س)</button>
-      <button id="toggle-audio" class="btn-audio" tabindex="5">تشغيل الصوت</button>
+      <select id="end-hour" tabindex="0"></select>
+      <button id="toggle-schedule" class="btn-sched" tabindex="0">الجدولة: غير مفعلة (24س)</button>
+      <button id="toggle-audio" class="btn-audio" tabindex="0">تشغيل الصوت</button>
     </div>
   </div>
 </div>
@@ -242,7 +219,6 @@
 </div>
 <audio id="quran-player" preload="auto" loop playsinline></audio>
 <script>
-/* MadinahTV v2.0-Universal: ES5 + KitKat HTTP/HTTPS Auto-Fallback. */
 (function () {
   'use strict';
   var player = document.getElementById('quran-player');
@@ -254,6 +230,7 @@
   var statusText = document.getElementById('audio-status-text');
   var netPill = document.getElementById('net-pill');
   var sleepOverlay = document.getElementById('sleep-overlay');
+
   var prayerNamesAr = {Fajr: 'الفجر', Sunrise: 'الشروق', Dhuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء'};
   var prayerOrder = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   var prayersOnly = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
@@ -267,19 +244,14 @@
   var lastDayKey = '';
   var inFlight = {};
   var lastRequests = {};
-  var audioAttempt = false;
-  var audioGeneration = 0;
-  var nextAudioRetry = 0;
-  var retryDelay = 10000;
-  var lastProgressAt = new Date().getTime();
-  var lastPosition = 0;
-  var lastReloadAt = 0;
-  var resumePosition = 0;
-  var useHttpFallback = false;
   var isAudioPlaying = false;
   var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
   if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
     cache = {version: 2, days: {}};
+  }
+
+  function hasNativeBridge() {
+    return window.AndroidBridge && typeof window.AndroidBridge.playAudio === 'function';
   }
 
   function getStored(key, fallback) {
@@ -344,8 +316,6 @@
     endSelect.add(new Option(label, hour));
   }
   var savedReciter = getStored('reciter_url', reciterSelect.value);
-  var markdownURL = /^\[[^\]]+\]\((https:\/\/[^)]+)\)$/.exec(savedReciter);
-  if (markdownURL) savedReciter = markdownURL[1];
   var allowedReciter = false;
   for (var r = 0; r < reciterSelect.options.length; r++) {
     if (reciterSelect.options[r].value === savedReciter) allowedReciter = true;
@@ -364,14 +334,6 @@
   endSelect.value = String(state.endHour);
   reciterSelect.value = state.reciterUrl;
 
-  function effectiveAudioUrl() {
-    if (useHttpFallback && window.location.protocol !== 'https:') {
-      return state.reciterUrl.replace(/^https:\/\//i, 'http://');
-    }
-    return state.reciterUrl;
-  }
-  player.src = effectiveAudioUrl();
-
   function saveState() {
     putStored('sched_enabled', state.scheduleEnabled);
     putStored('sched_start', state.startHour);
@@ -382,9 +344,10 @@
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
         if (method === 'setSchedule') window.AndroidBridge.setSchedule(args[0], args[1], args[2]);
+        else if (method === 'playAudio') window.AndroidBridge.playAudio(args[0]);
         else window.AndroidBridge[method]();
       }
-    } catch (error) { /* Ignore if unavailable. */ }
+    } catch (error) {}
   }
   function syncNativeSchedule() {
     bridgeCall('setSchedule', [state.scheduleEnabled, state.startHour, state.endHour]);
@@ -395,7 +358,7 @@
     var mode = state.scheduleEnabled ? 'مجدول ' + format12(pad(state.startHour) + ':00') + ' – ' + format12(pad(state.endHour) + ':00') : 'وضع 24 ساعة';
     var dataStatus = !validClock(new Date()) ? 'اضبط ساعة الجهاز' :
       !online ? 'دون اتصال' : prayerNetworkOK ? 'متصل' : 'المواقيت محفوظة / انتظار الاتصال';
-    netPill.textContent = dataStatus + ' – ' + mode + (storageAvailable ? '' : ' – التخزين غير متاح');
+    netPill.textContent = dataStatus + ' – ' + mode;
   }
   function isWithinSchedule(now) {
     if (!state.scheduleEnabled || !validClock(now)) return true;
@@ -404,185 +367,114 @@
     if (s === e) return true;
     return s < e ? cur >= s && cur < e : cur >= s || cur < e;
   }
-  function stopAudioAttempt() {
-    audioGeneration++;
-    audioAttempt = false;
-    isAudioPlaying = false;
-    try { player.pause(); } catch (e) {}
-  }
-  function applyScreenPower(shouldBeOn) {
-    if (state.isSleeping === !shouldBeOn) return;
-    state.isSleeping = !shouldBeOn;
-    sleepOverlay.style.display = shouldBeOn ? 'none' : 'flex';
-    if (!shouldBeOn) stopAudioAttempt();
-    bridgeCall(shouldBeOn ? 'wakeScreen' : 'sleepScreen');
-    if (!shouldBeOn) sleepOverlay.focus();
-  }
-  window.wakeFromOverlay = function () {
-    state.temporaryWakeUntil = new Date().getTime() + 300000;
-    applyScreenPower(true);
-    ensureAudioPlaying(true);
-  };
-  sleepOverlay.addEventListener('keydown', function (event) {
-    var key = event.keyCode || event.which;
-    if (key === 13 || key === 32 || key === 23) { event.preventDefault(); window.wakeFromOverlay(); }
-  });
-  function audioAllowed() { return !state.userPaused && isWithinSchedule(new Date()); }
+
   function showPlaying() {
     isAudioPlaying = true;
     btnAudio.textContent = 'إيقاف الصوت';
     btnAudio.classList.add('playing');
     statusText.textContent = 'يعمل الآن: ' + reciterSelect.options[reciterSelect.selectedIndex].text;
   }
-  function audioFailed(error, token) {
-    if (token !== audioGeneration) return;
-    audioAttempt = false;
+  function showStopped(msg) {
     isAudioPlaying = false;
-    /* KitKat SSL fallback: switch HTTPS stream to HTTP automatically on TLS failure. */
-    if (!useHttpFallback && window.location.protocol !== 'https:') {
-      useHttpFallback = true;
-      player.src = effectiveAudioUrl();
-      player.load();
-      nextAudioRetry = 0;
-      attemptPlay(true);
-      return;
-    }
     btnAudio.textContent = 'تشغيل الصوت';
     btnAudio.classList.remove('playing');
-    if (error && error.name === 'NotAllowedError') {
-      statusText.textContent = 'اضغط تشغيل الصوت مرة واحدة للسماح بالتلاوة';
+    statusText.textContent = msg;
+  }
+
+  window.onNativeAudioState = function (st) {
+    if (st === 'playing') showPlaying();
+    else if (st === 'loading') statusText.textContent = 'جارٍ تحميل التلاوة...';
+    else if (st === 'error') showStopped('تعذر تحميل التلاوة؛ تحقق من الإنترنت');
+    else showStopped('تم إيقاف الصوت');
+  };
+
+  function startAudio() {
+    if (state.userPaused || !isWithinSchedule(new Date())) return;
+    if (hasNativeBridge()) {
+      bridgeCall('playAudio', [state.reciterUrl]);
     } else {
-      statusText.textContent = 'تعذر تحميل التلاوة؛ جاري إعادة المحاولة تلقائياً';
-    }
-    nextAudioRetry = new Date().getTime() + retryDelay;
-    retryDelay = Math.min(retryDelay * 2, 60000);
-  }
-  function attemptPlay(force) {
-    var now = new Date().getTime();
-    if (audioAttempt || (!force && now < nextAudioRetry)) return;
-    audioAttempt = true;
-    var token = ++audioGeneration;
-    statusText.textContent = 'جارٍ الاتصال بالبث الصوتي...';
-    try {
-      if (force) {
-        player.src = effectiveAudioUrl();
-        player.load();
-      }
-      var result = player.play();
-      if (result && typeof result.then === 'function') {
-        result.then(function () {
-          if (token !== audioGeneration || !audioAllowed()) {
-            if (!audioAllowed()) stopAudioAttempt();
-            return;
-          }
-          audioAttempt = false;
-          showPlaying();
-        }, function (error) { audioFailed(error, token); });
+      player.src = state.reciterUrl;
+      var p = player.play();
+      if (p && typeof p.then === 'function') {
+        p.then(showPlaying, function () { showStopped('اضغط تشغيل الصوت مرة واحدة'); });
       } else {
-        audioAttempt = false;
+        showPlaying();
       }
-    } catch (error) { audioFailed(error, token); }
+    }
   }
-  function reloadAudio() {
-    resumePosition = isFinite(player.currentTime) ? player.currentTime : 0;
-    stopAudioAttempt();
-    player.src = effectiveAudioUrl();
-    player.load();
-    lastReloadAt = new Date().getTime();
-    lastProgressAt = lastReloadAt;
-    nextAudioRetry = 0;
+  function stopAudio() {
+    if (hasNativeBridge()) {
+      bridgeCall('stopAudio');
+    } else {
+      try { player.pause(); } catch (e) {}
+    }
+    showStopped(state.userPaused ? 'تم إيقاف الصوت يدوياً' : 'وضع الراحة حسب الجدولة');
   }
-  function ensureAudioPlaying(force) {
-    var now = new Date();
-    var activeWindow = isWithinSchedule(now);
-    applyScreenPower(activeWindow);
-    if (!activeWindow || state.userPaused) {
-      if (!player.paused || audioAttempt || isAudioPlaying) stopAudioAttempt();
-      btnAudio.textContent = !activeWindow ? 'متوقف (خارج الجدولة)' : 'تشغيل الصوت';
-      btnAudio.classList.remove('playing');
-      statusText.textContent = !activeWindow ? 'وضع الراحة حسب الجدولة' : 'تم إيقاف الصوت يدوياً';
-      return;
-    }
-    var t = now.getTime();
-    if (Math.abs(player.currentTime - lastPosition) > 0.1) {
-      lastPosition = player.currentTime;
-      lastProgressAt = t;
-    }
-    var stalled = t - lastProgressAt > 45000;
-    if ((player.error || stalled || player.ended) && t - lastReloadAt > 30000 && (force === true || t >= nextAudioRetry)) {
-      reloadAudio();
-    }
-    if (player.paused || stalled || force === true) attemptPlay(force === true);
-    else if (player.readyState >= 2) showPlaying();
+
+  function applyScreenPower(shouldBeOn) {
+    if (state.isSleeping === !shouldBeOn) return;
+    state.isSleeping = !shouldBeOn;
+    sleepOverlay.style.display = shouldBeOn ? 'none' : 'flex';
+    if (!shouldBeOn) stopAudio();
+    bridgeCall(shouldBeOn ? 'wakeScreen' : 'sleepScreen');
+    if (!shouldBeOn) sleepOverlay.focus();
   }
-  player.addEventListener('playing', function () {
-    if (!audioAllowed()) { stopAudioAttempt(); return; }
-    audioAttempt = false;
-    retryDelay = 10000;
-    nextAudioRetry = 0;
-    lastProgressAt = new Date().getTime();
-    showPlaying();
-  });
-  player.addEventListener('timeupdate', function () {
-    if (Math.abs(player.currentTime - lastPosition) > 0.1) {
-      lastPosition = player.currentTime;
-      lastProgressAt = new Date().getTime();
-      if (!isAudioPlaying && audioAllowed()) showPlaying();
+  window.wakeFromOverlay = function () {
+    state.temporaryWakeUntil = new Date().getTime() + 300000;
+    applyScreenPower(true);
+    startAudio();
+  };
+
+  document.addEventListener('keydown', function (event) {
+    var key = event.keyCode || event.which;
+    if (state.isSleeping && (key === 13 || key === 23 || key === 32)) {
+      event.preventDefault();
+      window.wakeFromOverlay();
     }
   });
-  player.addEventListener('loadedmetadata', function () {
-    if (resumePosition > 0 && isFinite(player.duration) && resumePosition < player.duration) {
-      try { player.currentTime = resumePosition; } catch (error) { /* Unseekable stream. */ }
-    }
-    resumePosition = 0;
-  });
-  player.addEventListener('error', function () { audioFailed(player.error, audioGeneration); });
-  player.addEventListener('ended', function () {
-    if (audioAllowed()) { player.currentTime = 0; attemptPlay(true); }
-  });
+
   btnSched.addEventListener('click', function () {
     state.scheduleEnabled = !state.scheduleEnabled;
     state.temporaryWakeUntil = 0;
-    saveState(); syncNativeSchedule(); updateScheduleUI(); ensureAudioPlaying(true);
+    saveState(); syncNativeSchedule(); updateScheduleUI();
+    if (isWithinSchedule(new Date()) && !state.userPaused) startAudio();
+    else stopAudio();
   });
   function changeHours() {
     state.startHour = validHour(startSelect.value, 7);
     state.endHour = validHour(endSelect.value, 21);
     state.temporaryWakeUntil = 0;
-    saveState(); syncNativeSchedule(); updateScheduleUI(); ensureAudioPlaying(true);
+    saveState(); syncNativeSchedule(); updateScheduleUI();
   }
   startSelect.addEventListener('change', changeHours);
   endSelect.addEventListener('change', changeHours);
   reciterSelect.addEventListener('change', function () {
-    stopAudioAttempt();
     state.reciterUrl = reciterSelect.value;
     saveState();
-    resumePosition = 0; lastPosition = 0;
-    lastProgressAt = new Date().getTime(); nextAudioRetry = 0;
     state.userPaused = false;
-    ensureAudioPlaying(true);
+    startAudio();
   });
-  function toggleAudioHandler() {
-    if (!isAudioPlaying && player.paused) {
+  btnAudio.addEventListener('click', function () {
+    if (!isAudioPlaying) {
       state.userPaused = false;
-      nextAudioRetry = 0;
-      audioAttempt = false;
-      ensureAudioPlaying(true);
+      startAudio();
     } else {
       state.userPaused = true;
-      stopAudioAttempt();
-      ensureAudioPlaying(false);
+      stopAudio();
     }
-  }
-  btnAudio.addEventListener('click', toggleAudioHandler);
-  btnAudio.addEventListener('keydown', function (event) {
-    var key = event.keyCode || event.which;
-    if (key === 13 || key === 32 || key === 23) { event.preventDefault(); toggleAudioHandler(); }
   });
 
-  var legacy = readJSON('madinah_timings', null);
-  if (validTimings(legacy)) cache.days[keyFromData(legacy)] = legacy;
   function requestJSON(url, success, failure) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.fetchText === 'function') {
+      try {
+        var raw = window.AndroidBridge.fetchText(url);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          success(parsed);
+          return;
+        }
+      } catch (e) {}
+    }
     var xhr = new XMLHttpRequest();
     var done = false;
     function fail() { if (!done) { done = true; failure(); } }
@@ -609,7 +501,7 @@
     var now = new Date().getTime();
     if (inFlight[id] || (!force && lastRequests[id] && now - lastRequests[id] < 3600000)) return;
     inFlight[id] = true; lastRequests[id] = now;
-    var url = 'https://api.aladhan.com/v1/calendarByCity/' + year + '/' + month + '?city=Madinah&country=Saudi%20Arabia&method=4';
+    var url = 'http://api.aladhan.com/v1/calendarByCity/' + year + '/' + month + '?city=Madinah&country=Saudi%20Arabia&method=4';
     requestJSON(url, function (json) {
       inFlight[id] = false;
       var accepted = 0;
@@ -661,11 +553,11 @@
     var shown = todayTimings || latest;
     var renderKey = (shown ? keyFromData(shown) : 'empty') + (fresh ? ':fresh' : ':stale');
     if (renderedKey !== renderKey) { renderedKey = renderKey; renderTimings(shown, !fresh); fitHeader(); }
-    document.getElementById('cache-warning').textContent = !validClock(now) ? 'ساعة النظام غير صحيحة: الجدولة والتنبيهات معلقة حتى ضبطها' :
-      fresh ? '' : shown ? 'مواقيت محفوظة ليوم ' + keyFromData(shown) + '؛ تنبيه الأذان والعد التنازلي معلقان حتى توفر مواقيت اليوم' : 'انتظار مواقيت اليوم؛ يلزم الاتصال أول مرة لحفظ التقويم';
+    document.getElementById('cache-warning').textContent = !validClock(now) ? 'ساعة النظام غير صحيحة' :
+      fresh ? '' : shown ? 'مواقيت محفوظة ليوم ' + keyFromData(shown) : 'انتظار مواقيت اليوم';
   }
   function fetchWeather() {
-    requestJSON('https://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true', function (json) {
+    requestJSON('http://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true', function (json) {
       if (json && json.current_weather && isFinite(Number(json.current_weather.temperature))) {
         var temp = Math.round(Number(json.current_weather.temperature));
         document.getElementById('weather-pill').textContent = temp + '°C المدينة';
@@ -687,7 +579,8 @@
     if (key !== lastDayKey) {
       lastDayKey = key; selectToday(); fetchPrayerTimes(false); updateScheduleUI();
     }
-    if (state.isSleeping === isWithinSchedule(now)) ensureAudioPlaying(false);
+    var activeWindow = isWithinSchedule(now);
+    applyScreenPower(activeWindow);
     if (!validClock(now) || !todayTimings) { resetCountdown('مواقيت اليوم غير متاحة'); return; }
     var midnight = Date.UTC(md.getUTCFullYear(), md.getUTCMonth(), md.getUTCDate()) - 10800000;
     var nextKey = null, minDiff = Infinity, adhan = null;
@@ -729,29 +622,10 @@
       title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.9) + 'px';
     }
   }
-  var shiftIndex = 0;
-  var shifts = ['translate(0px, 0px)', 'translate(2px, 2px)', 'translate(-2px, 2px)', 'translate(-2px, -2px)', 'translate(2px, -2px)'];
-  setInterval(function () {
-    shiftIndex = (shiftIndex + 1) % shifts.length;
-    var container = document.getElementById('app-container');
-    container.style.transform = shifts[shiftIndex];
-    container.style.webkitTransform = shifts[shiftIndex];
-  }, 600000);
-  setInterval(function () { ensureAudioPlaying(false); }, 15000);
-  setInterval(function () { fetchPrayerTimes(true); }, 3600000);
-  setInterval(fetchWeather, 1800000);
-  window.addEventListener('online', function () {
-    online = true; nextAudioRetry = 0;
-    fetchPrayerTimes(true); fetchWeather(); ensureAudioPlaying(true); updateScheduleUI();
-  });
-  window.addEventListener('offline', function () { online = false; prayerNetworkOK = false; updateScheduleUI(); });
-  window.addEventListener('resize', fitHeader);
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { tick(); ensureAudioPlaying(false); }
-  });
   selectToday(); syncNativeSchedule(); updateScheduleUI(); fetchWeather();
   setInterval(tick, 1000); tick(); fitHeader();
-  setTimeout(function () { ensureAudioPlaying(false); }, 1500);
+  btnAudio.focus();
+  setTimeout(function () { startAudio(); }, 1200);
 })();
 </script>
 </body>
