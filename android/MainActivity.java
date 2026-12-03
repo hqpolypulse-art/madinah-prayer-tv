@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
     private PowerManager.WakeLock wakeLock;
     private String currentAudioUrl = "";
     private boolean isSleeping = false;
+    private boolean wasPlayingBeforeBackground = false;
+    private boolean loopAudio = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +93,29 @@ public class MainActivity extends Activity {
 
         loadLocalOrCachedPage();
         syncRemotePageInBackground();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (mediaPlayer != null) {
+            try {
+                wasPlayingBeforeBackground = mediaPlayer.isPlaying();
+            } catch (Exception e) {
+                wasPlayingBeforeBackground = !currentAudioUrl.isEmpty();
+            }
+            stopNativeAudio();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemUI();
+        if (wasPlayingBeforeBackground && !currentAudioUrl.isEmpty() && !isSleeping) {
+            wasPlayingBeforeBackground = false;
+            startNativeAudio(currentAudioUrl, false);
+        }
     }
 
     private void enableLegacySSL() {
@@ -178,7 +203,7 @@ public class MainActivity extends Activity {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.3");
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.5");
 
             int code = conn.getResponseCode();
             if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307 || code == 308) {
@@ -244,6 +269,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void closeEntireApp() {
+        wasPlayingBeforeBackground = false;
+        currentAudioUrl = "";
+        stopNativeAudio();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try { wakeLock.release(); } catch (Exception ignored) {}
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            finishAndRemoveTask();
+        } else {
+            finish();
+        }
+    }
+
     private void startNativeAudio(final String url, final boolean fallbackToHttp) {
         currentAudioUrl = url;
         notifyAudioState("loading");
@@ -255,13 +295,23 @@ public class MainActivity extends Activity {
             }
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            mediaPlayer.setLooping(true);
+            mediaPlayer.setLooping(loopAudio);
             mediaPlayer.setDataSource(url);
             mediaPlayer.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 @Override
                 public void onPrepared(MediaPlayer mp) {
+                    mp.setLooping(loopAudio);
                     mp.start();
                     notifyAudioState("playing");
+                }
+            });
+            mediaPlayer.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer mp) {
+                    if (!loopAudio) {
+                        notifyAudioState("ended");
+                        closeEntireApp();
+                    }
                 }
             });
             mediaPlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
@@ -312,7 +362,31 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    wasPlayingBeforeBackground = false;
                     stopNativeAudio();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setLoopMode(final boolean loop) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    loopAudio = loop;
+                    if (mediaPlayer != null) {
+                        try { mediaPlayer.setLooping(loop); } catch (Exception ignored) {}
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void closeApp() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    closeEntireApp();
                 }
             });
         }
