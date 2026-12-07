@@ -2,6 +2,7 @@ package com.madinah.prayertv;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -203,7 +204,7 @@ public class MainActivity extends Activity {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.5");
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.6");
 
             int code = conn.getResponseCode();
             if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307 || code == 308) {
@@ -277,6 +278,14 @@ public class MainActivity extends Activity {
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}
         }
+        // الانتقال أولاً إلى الشاشة الرئيسية (Home Launcher) بدلاً من الرجوع إلى مدخل HD1
+        try {
+            Intent homeIntent = new Intent(Intent.ACTION_MAIN);
+            homeIntent.addCategory(Intent.CATEGORY_HOME);
+            homeIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(homeIntent);
+        } catch (Exception ignored) {}
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             finishAndRemoveTask();
         } else {
@@ -310,7 +319,6 @@ public class MainActivity extends Activity {
                 public void onCompletion(MediaPlayer mp) {
                     if (!loopAudio) {
                         notifyAudioState("ended");
-                        closeEntireApp();
                     }
                 }
             });
