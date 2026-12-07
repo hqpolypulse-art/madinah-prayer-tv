@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v2.5-Universal">
+<meta name="application-name" content="MadinahTV v2.6-Universal">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https://*.mp3quran.net http://*.mp3quran.net; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
@@ -121,20 +121,20 @@
     display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center;
     background: rgba(7, 27, 48, 0.85);
     border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 14px; padding: 1vh 1.2vw;
+    border-radius: 14px; padding: 0.9vh 1vw;
     flex-wrap: nowrap;
   }
-  .reciter-info { max-width: 28%; min-width: 0; margin-left: 0.8vw; }
-  .reciter-title { font-size: 1.15vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reciter-sub { font-size: 0.95vw; color: #b8d0e8; white-space: normal; }
+  .reciter-info { max-width: 24%; min-width: 0; margin-left: 0.6vw; }
+  .reciter-title { font-size: 1.05vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reciter-sub { font-size: 0.9vw; color: #b8d0e8; white-space: normal; }
   .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; flex-shrink: 0; -webkit-flex-shrink: 0; }
-  .controls-group > * + * { margin-right: 0.5vw; }
-  .controls-group label { font-size: 0.95vw; }
+  .controls-group > * + * { margin-right: 0.4vw; }
+  .controls-group label { font-size: 0.88vw; white-space: nowrap; }
   select, button {
     background: #154370; color: #fff;
     border: 2px solid rgba(255,255,255,0.25);
-    border-radius: 8px; padding: 0.65vh 0.75vw;
-    font-size: 0.95vw;
+    border-radius: 8px; padding: 0.6vh 0.6vw;
+    font-size: 0.88vw;
     cursor: pointer; outline: none;
     white-space: nowrap;
   }
@@ -163,7 +163,7 @@
     </div>
     <div class="status-pills">
       <div class="pill" id="weather-pill">الطقس بانتظار الاتصال</div>
-      <div class="pill" id="net-pill">إغلاق بعد البقرة</div>
+      <div class="pill" id="net-pill">البقرة ثم الرقية ثم إغلاق</div>
     </div>
     <div class="date-box">
       <div class="hijri-date" id="hijri-text">-- -- ---- هـ</div>
@@ -192,11 +192,11 @@
   </div>
   <div class="bottom-bar">
     <div class="reciter-info">
-      <div class="reciter-title">سورة البقرة للرقية الشرعية</div>
-      <div class="reciter-sub" id="audio-status-text">جارٍ تحميل التلاوة...</div>
+      <div class="reciter-title" id="stage-title">1/2: سورة البقرة ثم الرقية</div>
+      <div class="reciter-sub" id="audio-status-text">جارٍ تحميل سورة البقرة...</div>
     </div>
     <div class="controls-group">
-      <label for="reciter-select">الشيخ:</label>
+      <label for="reciter-select">البقرة:</label>
       <select id="reciter-select" tabindex="0">
         <option value="https://server12.mp3quran.net/maher/002.mp3">ماهر المعيقلي</option>
         <option value="https://server11.mp3quran.net/yasser/002.mp3">ياسر الدوسري</option>
@@ -216,13 +216,25 @@
         <option value="https://server13.mp3quran.net/husr/002.mp3">محمود خليل الحصري</option>
         <option value="https://server10.mp3quran.net/minsh/002.mp3">محمد صديق المنشاوي</option>
       </select>
-      <button id="toggle-loop" class="btn-loop" tabindex="0">الوضع: إغلاق بعد البقرة</button>
+      <label for="ruqyah-select">الرقية:</label>
+      <select id="ruqyah-select" tabindex="0">
+        <option value="https://server12.mp3quran.net/maher/Roqyah.mp3">الرقية الشرعية - ماهر المعيقلي</option>
+        <option value="https://server8.mp3quran.net/afs/Roqyah.mp3">الرقية الشرعية - مشاري العفاسي</option>
+        <option value="https://server6.mp3quran.net/qtm/Roqyah.mp3">الرقية الشرعية - ناصر القطامي</option>
+        <option value="https://server11.mp3quran.net/yasser/Roqyah.mp3">الرقية الشرعية - ياسر الدوسري</option>
+        <option value="https://server7.mp3quran.net/s_gmd/Roqyah.mp3">الرقية الشرعية - سعد الغامدي</option>
+        <option value="https://server10.mp3quran.net/ajm/Roqyah.mp3">الرقية الشرعية - أحمد العجمي</option>
+        <option value="https://server8.mp3quran.net/frs_a/Roqyah.mp3">الرقية الشرعية - فارس عباد</option>
+        <option value="https://server7.mp3quran.net/shur/Roqyah.mp3">الرقية الشرعية - سعود الشريم</option>
+        <option value="https://server11.mp3quran.net/sds/Roqyah.mp3">الرقية الشرعية - عبد الرحمن السديس</option>
+      </select>
+      <button id="toggle-loop" class="btn-loop" tabindex="0">الوضع: يغلق بعد الرقية</button>
       <label for="start-hour">من:</label>
       <select id="start-hour" tabindex="0"></select>
       <label for="end-hour">إلى:</label>
       <select id="end-hour" tabindex="0"></select>
-      <button id="toggle-schedule" class="btn-sched" tabindex="0">الجدولة: غير مفعلة</button>
-      <button id="toggle-audio" class="btn-audio" tabindex="0">تشغيل الصوت</button>
+      <button id="toggle-schedule" class="btn-sched" tabindex="0">الجدولة: لا</button>
+      <button id="toggle-audio" class="btn-audio" tabindex="0">تشغيل</button>
     </div>
   </div>
 </div>
@@ -235,11 +247,13 @@
   'use strict';
   var player = document.getElementById('quran-player');
   var reciterSelect = document.getElementById('reciter-select');
+  var ruqyahSelect = document.getElementById('ruqyah-select');
   var btnLoop = document.getElementById('toggle-loop');
   var startSelect = document.getElementById('start-hour');
   var endSelect = document.getElementById('end-hour');
   var btnSched = document.getElementById('toggle-schedule');
   var btnAudio = document.getElementById('toggle-audio');
+  var stageTitle = document.getElementById('stage-title');
   var statusText = document.getElementById('audio-status-text');
   var netPill = document.getElementById('net-pill');
   var sleepOverlay = document.getElementById('sleep-overlay');
@@ -411,12 +425,23 @@
     if (reciterSelect.options[r].value === savedReciter) allowedReciter = true;
   }
   if (!allowedReciter) savedReciter = reciterSelect.options[0].value;
+
+  var savedRuqyah = getStored('ruqyah_url', ruqyahSelect.value);
+  var allowedRuqyah = false;
+  for (var rq = 0; rq < ruqyahSelect.options.length; rq++) {
+    if (ruqyahSelect.options[rq].value === savedRuqyah) allowedRuqyah = true;
+  }
+  if (!allowedRuqyah) savedRuqyah = ruqyahSelect.options[0].value;
+
+  // audioStage: 1 = سورة البقرة, 2 = الرقية الشرعية
   var state = {
     loop24h: getStored('loop_24h', 'false') === 'true',
     scheduleEnabled: getStored('sched_enabled', 'false') === 'true',
     startHour: validHour(getStored('sched_start', '7'), 7),
     endHour: validHour(getStored('sched_end', '21'), 21),
     reciterUrl: savedReciter,
+    ruqyahUrl: savedRuqyah,
+    audioStage: 1,
     userPaused: false,
     isSleeping: null,
     temporaryWakeUntil: 0
@@ -424,7 +449,8 @@
   startSelect.value = String(state.startHour);
   endSelect.value = String(state.endHour);
   reciterSelect.value = state.reciterUrl;
-  player.loop = state.loop24h;
+  ruqyahSelect.value = state.ruqyahUrl;
+  player.loop = false;
 
   function saveState() {
     putStored('loop_24h', state.loop24h);
@@ -432,6 +458,7 @@
     putStored('sched_start', state.startHour);
     putStored('sched_end', state.endHour);
     putStored('reciter_url', state.reciterUrl);
+    putStored('ruqyah_url', state.ruqyahUrl);
   }
   function bridgeCall(method, args) {
     try {
@@ -445,19 +472,19 @@
   }
   function syncNativeSchedule() {
     bridgeCall('setSchedule', [state.scheduleEnabled, state.startHour, state.endHour]);
-    bridgeCall('setLoopMode', [state.loop24h]);
+    // دائماً نترك التكرار الداخلي في الجافا false لكي تنتقل المرحلة 1 (البقرة) إلى المرحلة 2 (الرقية)
+    bridgeCall('setLoopMode', [false]);
   }
   function updateLoopUI() {
-    btnLoop.textContent = state.loop24h ? 'الوضع: مستمر 24 ساعة' : 'الوضع: إغلاق بعد البقرة';
+    btnLoop.textContent = state.loop24h ? 'الوضع: مستمر 24 ساعة' : 'الوضع: يغلق بعد الرقية';
     btnLoop.classList.toggle('active', state.loop24h);
-    player.loop = state.loop24h;
   }
   function updateScheduleUI() {
-    btnSched.textContent = state.scheduleEnabled ? 'الجدولة: مفعلة' : 'الجدولة: غير مفعلة';
+    btnSched.textContent = state.scheduleEnabled ? 'الجدولة: مفعلة' : 'الجدولة: لا';
     btnSched.classList.toggle('active', state.scheduleEnabled);
     var mode = state.scheduleEnabled
       ? 'مجدول ' + format12(pad(state.startHour) + ':00') + ' – ' + format12(pad(state.endHour) + ':00')
-      : (state.loop24h ? 'مستمر 24 ساعة' : 'يغلق بعد السورة');
+      : (state.loop24h ? 'مستمر 24 ساعة' : 'البقرة ثم الرقية ثم إغلاق');
     var dataStatus = !validClock(new Date()) ? 'اضبط ساعة الجهاز' :
       !online ? 'دون اتصال' : prayerNetworkOK ? 'متصل' : 'تقويم أم القرى';
     netPill.textContent = dataStatus + ' – ' + mode;
@@ -470,22 +497,49 @@
     return s < e ? cur >= s && cur < e : cur >= s || cur < e;
   }
 
+  function currentTrackLabel() {
+    if (state.audioStage === 1) {
+      return 'البقرة: ' + reciterSelect.options[reciterSelect.selectedIndex].text;
+    } else {
+      return ruqyahSelect.options[ruqyahSelect.selectedIndex].text;
+    }
+  }
+
+  function currentTrackUrl() {
+    return state.audioStage === 1 ? state.reciterUrl : state.ruqyahUrl;
+  }
+
   function showPlaying() {
     isAudioPlaying = true;
-    btnAudio.textContent = 'إيقاف الصوت';
+    btnAudio.textContent = 'إيقاف';
     btnAudio.classList.add('playing');
-    statusText.textContent = 'يعمل الآن: ' + reciterSelect.options[reciterSelect.selectedIndex].text;
+    stageTitle.textContent = state.audioStage === 1
+      ? 'المرحلة 1/2: سورة البقرة (يليها الرقية)'
+      : 'المرحلة 2/2: الرقية الشرعية';
+    statusText.textContent = 'يعمل الآن: ' + currentTrackLabel();
   }
   function showStopped(msg) {
     isAudioPlaying = false;
-    btnAudio.textContent = 'تشغيل الصوت';
+    btnAudio.textContent = 'تشغيل';
     btnAudio.classList.remove('playing');
     statusText.textContent = msg;
   }
 
   function handleAudioEnded() {
-    if (!state.loop24h) {
-      showStopped('انتهت التلاوة — جارٍ إغلاق التطبيق...');
+    if (state.audioStage === 1) {
+      // انتهت سورة البقرة -> الانتقال تلقائياً إلى المرحلة 2: الرقية الشرعية
+      state.audioStage = 2;
+      startAudio();
+      return;
+    }
+    // انتهت المرحلة 2 (الرقية الشرعية)
+    if (state.loop24h) {
+      // وضع 24 ساعة: العودة من البداية (البقرة ثم الرقية) باستمرار
+      state.audioStage = 1;
+      startAudio();
+    } else {
+      // الوضع الافتراضي: إغلاق التطبيق والعودة للشاشة الرئيسية Home لينطفئ التلفزيون تلقائياً
+      showStopped('اكتملت البقرة والرقية — جارٍ إغلاق التطبيق...');
       if (window.AndroidBridge && typeof window.AndroidBridge.closeApp === 'function') {
         bridgeCall('closeApp');
       } else {
@@ -497,23 +551,31 @@
 
   window.onNativeAudioState = function (st) {
     if (st === 'playing') showPlaying();
-    else if (st === 'loading') statusText.textContent = 'جارٍ تحميل التلاوة...';
+    else if (st === 'loading') statusText.textContent = 'جارٍ تحميل: ' + currentTrackLabel() + '...';
     else if (st === 'ended') handleAudioEnded();
-    else if (st === 'error') showStopped('تعذر تحميل التلاوة؛ تحقق من الإنترنت');
+    else if (st === 'error') {
+      if (state.audioStage === 2) {
+        // في حال تعذر تحميل ملف الرقية، ننتقل للنهاية بسلاسة دون تعليق التطبيق
+        handleAudioEnded();
+      } else {
+        showStopped('تعذر تحميل التلاوة؛ تحقق من الإنترنت');
+      }
+    }
     else showStopped('تم إيقاف الصوت');
   };
 
   function startAudio() {
     if (state.userPaused || !isWithinSchedule(new Date())) return;
-    bridgeCall('setLoopMode', [state.loop24h]);
+    bridgeCall('setLoopMode', [false]);
+    var url = currentTrackUrl();
     if (hasNativeBridge()) {
-      bridgeCall('playAudio', [state.reciterUrl]);
+      bridgeCall('playAudio', [url]);
     } else {
-      player.loop = state.loop24h;
-      player.src = state.reciterUrl;
+      player.loop = false;
+      player.src = url;
       var p = player.play();
       if (p && typeof p.then === 'function') {
-        p.then(showPlaying, function () { showStopped('اضغط تشغيل الصوت مرة واحدة'); });
+        p.then(showPlaying, function () { showStopped('اضغط تشغيل مرة واحدة'); });
       } else {
         showPlaying();
       }
@@ -542,7 +604,7 @@
     startAudio();
   };
 
-  var focusables = [reciterSelect, btnLoop, startSelect, endSelect, btnSched, btnAudio];
+  var focusables = [reciterSelect, ruqyahSelect, btnLoop, startSelect, endSelect, btnSched, btnAudio];
   document.addEventListener('keydown', function (event) {
     var key = event.keyCode || event.which;
     if (state.isSleeping && (key === 13 || key === 23 || key === 32)) {
@@ -565,7 +627,7 @@
   btnLoop.addEventListener('click', function () {
     state.loop24h = !state.loop24h;
     saveState();
-    bridgeCall('setLoopMode', [state.loop24h]);
+    bridgeCall('setLoopMode', [false]);
     updateLoopUI();
     updateScheduleUI();
   });
@@ -587,9 +649,17 @@
   endSelect.addEventListener('change', changeHours);
   reciterSelect.addEventListener('change', function () {
     state.reciterUrl = reciterSelect.value;
+    state.audioStage = 1;
     saveState();
     state.userPaused = false;
     startAudio();
+  });
+  ruqyahSelect.addEventListener('change', function () {
+    state.ruqyahUrl = ruqyahSelect.value;
+    saveState();
+    if (state.audioStage === 2 && !state.userPaused) {
+      startAudio();
+    }
   });
   btnAudio.addEventListener('click', function () {
     if (!isAudioPlaying) {
@@ -758,4 +828,4 @@
 })();
 </script>
 </body>
-</html>
+</html
