@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v2.8-Universal">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src 'self' https: http:; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="application-name" content="MadinahTV v2.9-Universal">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https: http: file:; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
@@ -246,6 +246,7 @@
 <script>
 (function () {
   'use strict';
+  var HOST_BASE = 'https://madinah-prayer-tv.pages.dev/';
   var player = document.getElementById('quran-player');
   var reciterSelect = document.getElementById('reciter-select');
   var ruqyahSelect = document.getElementById('ruqyah-select');
@@ -275,7 +276,7 @@
   var inFlight = {};
   var lastRequests = {};
   var isAudioPlaying = false;
-  var usingFallbackWebPlayer = false;
+  var usingWebPlayer = false;
   var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
   if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
     cache = {version: 2, days: {}};
@@ -283,16 +284,6 @@
 
   function hasNativeBridge() {
     return window.AndroidBridge && typeof window.AndroidBridge.playAudio === 'function';
-  }
-
-  function resolveUrl(relOrAbs) {
-    try {
-      var a = document.createElement('a');
-      a.href = relOrAbs;
-      return a.href;
-    } catch (e) {
-      return relOrAbs;
-    }
   }
 
   function getStored(key, fallback) {
@@ -438,7 +429,8 @@
   }
   if (!allowedReciter) savedReciter = reciterSelect.options[0].value;
 
-  var savedRuqyah = getStored('ruqyah_url', 'BUILTIN_3_PARTS');
+  // نجعل الافتراضي دائماً الرقية الشرعية الكاملة 3 أجزاء إلا إذا اختار المستخدم قارئ رقية آخر يدوياً
+  var savedRuqyah = getStored('ruqyah_url_v2', 'BUILTIN_3_PARTS');
   var allowedRuqyah = false;
   for (var rq = 0; rq < ruqyahSelect.options.length; rq++) {
     if (ruqyahSelect.options[rq].value === savedRuqyah) allowedRuqyah = true;
@@ -466,14 +458,14 @@
   function buildPlaylist() {
     var reciterName = reciterSelect.options[reciterSelect.selectedIndex].text;
     var list = [
-      { title: 'البقرة: ' + reciterName, url: state.reciterUrl, isLocalRuqyah: false }
+      { title: 'البقرة: ' + reciterName, url: state.reciterUrl }
     ];
     if (state.ruqyahUrl === 'BUILTIN_3_PARTS') {
-      list.push({ title: 'الرقية الشرعية (الجزء الأول)', url: resolveUrl('001001.mp3'), isLocalRuqyah: true });
-      list.push({ title: 'الرقية الشرعية (الجزء الثاني)', url: resolveUrl('001002.mp3'), isLocalRuqyah: true });
-      list.push({ title: 'الرقية الشرعية (الجزء الثالث)', url: resolveUrl('001003.mp3'), isLocalRuqyah: true });
+      list.push({ title: 'الرقية الشرعية (الجزء الأول)', url: HOST_BASE + '001001.mp3' });
+      list.push({ title: 'الرقية الشرعية (الجزء الثاني)', url: HOST_BASE + '001002.mp3' });
+      list.push({ title: 'الرقية الشرعية (الجزء الثالث)', url: HOST_BASE + '001003.mp3' });
     } else {
-      list.push({ title: ruqyahSelect.options[ruqyahSelect.selectedIndex].text, url: state.ruqyahUrl, isLocalRuqyah: false });
+      list.push({ title: ruqyahSelect.options[ruqyahSelect.selectedIndex].text, url: state.ruqyahUrl });
     }
     return list;
   }
@@ -484,7 +476,7 @@
     putStored('sched_start', state.startHour);
     putStored('sched_end', state.endHour);
     putStored('reciter_url', state.reciterUrl);
-    putStored('ruqyah_url', state.ruqyahUrl);
+    putStored('ruqyah_url_v2', state.ruqyahUrl);
   }
   function bridgeCall(method, args) {
     try {
@@ -535,6 +527,7 @@
     var cur = currentTrack();
     stageTitle.textContent = 'المرحلة ' + (cur.index + 1) + '/' + cur.total + ': ' + (cur.index === 0 ? 'سورة البقرة' : 'الرقية الشرعية');
     statusText.textContent = 'يعمل الآن: ' + cur.item.title;
+    bridgeCall('wakeScreen');
   }
   function showStopped(msg) {
     isAudioPlaying = false;
@@ -549,13 +542,14 @@
       startAudio();
     } else {
       showStopped('اكتملت البقرة والرقية — جارٍ إغلاق التطبيق...');
+      bridgeCall('sleepScreen');
       setTimeout(function () {
         if (window.AndroidBridge && typeof window.AndroidBridge.closeApp === 'function') {
           bridgeCall('closeApp');
         } else {
           try { window.close(); } catch (e) {}
         }
-      }, 2500);
+      }, 2000);
     }
   }
 
@@ -569,16 +563,22 @@
     finishSequenceAndExit();
   }
   player.addEventListener('ended', handleAudioEnded);
+  player.addEventListener('error', function () {
+    if (usingWebPlayer) {
+      var cur = currentTrack();
+      showStopped('تعذر تشغيل: ' + cur.item.title);
+    }
+  });
 
   function playViaWebAudio(url) {
-    usingFallbackWebPlayer = true;
+    usingWebPlayer = true;
     player.loop = false;
     player.src = url;
     player.load();
     var p = player.play();
     if (p && typeof p.then === 'function') {
       p.then(showPlaying, function () {
-        showStopped('تعذر تشغيل الرقية — اضغط تشغيل للمحاولة');
+        showStopped('اضغط تشغيل مرة واحدة لبدء الصوت');
       });
     } else {
       showPlaying();
@@ -586,13 +586,13 @@
   }
 
   window.onNativeAudioState = function (st) {
-    if (usingFallbackWebPlayer) return;
+    if (usingWebPlayer) return;
     var cur = currentTrack();
     if (st === 'playing') showPlaying();
     else if (st === 'loading') statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + '...';
     else if (st === 'ended') handleAudioEnded();
     else if (st === 'error') {
-      // إذا رفض مشغل أندرويد 4.4 شهادة HTTPS لملف الرقية، ننتقل تلقائياً لمشغل الويب الداخلي دون إغلاق التطبيق!
+      // في حال تعذر تشغيل الملف في MediaPlayer لأندرويد 4.4، نجرب مشغل WebView الداخلي فوراً
       statusText.textContent = 'تشغيل بديل لـ: ' + cur.item.title + '...';
       playViaWebAudio(cur.item.url);
     }
@@ -601,24 +601,32 @@
 
   function startAudio() {
     if (state.userPaused || !isWithinSchedule(new Date())) return;
-    usingFallbackWebPlayer = false;
+    usingWebPlayer = false;
+    bridgeCall('wakeScreen');
     bridgeCall('setLoopMode', [false]);
     var cur = currentTrack();
-    if (hasNativeBridge() && !cur.item.isLocalRuqyah) {
+    if (hasNativeBridge()) {
+      // نشغل كل الملفات (البقرة والرقية) عبر مشغل الجافا الأصلي أولاً لأنه يمنع نوم التلفزيون
       bridgeCall('playAudio', [cur.item.url]);
     } else {
-      if (hasNativeBridge()) bridgeCall('stopAudio');
       playViaWebAudio(cur.item.url);
     }
   }
   function stopAudio() {
-    usingFallbackWebPlayer = false;
+    usingWebPlayer = false;
     if (hasNativeBridge()) {
       bridgeCall('stopAudio');
     }
     try { player.pause(); } catch (e) {}
     showStopped(state.userPaused ? 'تم إيقاف الصوت يدوياً' : 'وضع الراحة حسب الجدولة');
   }
+
+  // الحفاظ على يقظة الشاشة ومنع عداد الإطفاء (050 ثانية) أثناء التشغيل فقط
+  setInterval(function () {
+    if (isAudioPlaying && !state.isSleeping) {
+      bridgeCall('wakeScreen');
+    }
+  }, 25000);
 
   function applyScreenPower(shouldBeOn) {
     if (state.isSleeping === !shouldBeOn) return;
@@ -790,12 +798,24 @@
     document.getElementById('cache-warning').textContent = !validClock(now) ? 'ساعة النظام غير صحيحة' : '';
   }
   function fetchWeather() {
-    requestJSON('http://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true', function (json) {
+    var wPath = '://api.open-meteo.com/v1/forecast?latitude=24.4672&longitude=39.6111&current_weather=true';
+    function onWeatherOk(json) {
       if (json && json.current_weather && isFinite(Number(json.current_weather.temperature))) {
         var temp = Math.round(Number(json.current_weather.temperature));
         document.getElementById('weather-pill').textContent = temp + '°C المدينة';
+        return true;
       }
-    }, function () { document.getElementById('weather-pill').textContent = 'الطقس غير متاح'; });
+      return false;
+    }
+    requestJSON('https' + wPath, function (json) {
+      if (!onWeatherOk(json)) document.getElementById('weather-pill').textContent = 'الطقس غير متاح';
+    }, function () {
+      requestJSON('http' + wPath, function (json) {
+        if (!onWeatherOk(json)) document.getElementById('weather-pill').textContent = 'الطقس غير متاح';
+      }, function () {
+        document.getElementById('weather-pill').textContent = 'الطقس غير متاح';
+      });
+    });
   }
   function resetCountdown(label) {
     document.getElementById('adhan-banner').style.display = 'none';
@@ -852,7 +872,7 @@
       title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.85) + 'px';
     }
   }
-  selectToday(); syncNativeSchedule(); updateLoopUI(); updateScheduleUI(); fetchWeather();
+  selectToday(); syncNativeSchedule(); updateLoopUI(); updateScheduleUI(); fetchPrayerTimes(false); fetchWeather();
   setInterval(tick, 1000); tick(); fitHeader();
   btnAudio.focus();
   setTimeout(function () { startAudio(); }, 1200);
