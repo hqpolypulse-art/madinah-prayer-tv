@@ -3,48 +3,84 @@ package com.madinah.prayertv;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.media.AudioManager;
-import android.media.MediaPlayer;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.Locale;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 public class MainActivity extends Activity {
     private static final String REMOTE_URL = "https://madinah-prayer-tv.pages.dev/index.html";
+    private static final int PREPARE_TIMEOUT_MS = 20000;
+    private static final long SYNC_INTERVAL_MS = 15L * 60L * 1000L;
+
     private WebView webView;
     private MediaPlayer mediaPlayer;
     private PowerManager.WakeLock wakeLock;
+    private SSLSocketFactory legacySslFactory;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable prepareWatchdog;
+    private int audioGeneration = 0;
+
     private String currentAudioUrl = "";
+    private int savedPositionMs = 0;
     private boolean isSleeping = false;
     private boolean wasPlayingBeforeBackground = false;
     private boolean loopAudio = false;
+    private volatile boolean jsBusy = false;
+    private volatile boolean pendingReload = false;
+    private volatile boolean syncing = false;
+
+    private final Runnable periodicSync = new Runnable() {
+        @Override
+        public void run() {
+            syncRemotePageInBackground();
+            applyPendingReload();
+            handler.postDelayed(this, SYNC_INTERVAL_MS);
+        }
+    };
+
+    // ------------------------------------------------------------------
+    // Lifecycle
+    // ------------------------------------------------------------------
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,10 +93,15 @@ public class MainActivity extends Activity {
 
         enableLegacySSL();
 
-        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (pm != null) {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MadinahTV:AudioLock");
-            wakeLock.acquire();
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MadinahTV:AudioLock");
+                wakeLock.setReferenceCounted(false);
+                wakeLock.acquire();
+            }
+        } catch (Exception ignored) {
+            // يتطلب صلاحية WAKE_LOCK في AndroidManifest.xml
         }
 
         webView = new WebView(this);
@@ -86,26 +127,43 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                jsBusy = false; // صفحة جديدة = حالة JS جديدة
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 hideSystemUI();
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                // شهادات Android 4.4 القديمة (ISRG/Let's Encrypt/Cloudflare) غير موثوقة في النظام
+                handler.proceed();
             }
         });
 
         loadLocalOrCachedPage();
         syncRemotePageInBackground();
+        handler.postDelayed(periodicSync, SYNC_INTERVAL_MS);
     }
 
+    /**
+     * لا نوقف الصوت في onPause: نافذة مؤقت النوم أو أي نافذة نظام فوق التطبيق
+     * تسبب onPause فقط، وإيقاف الصوت عندها يقطع التسلسل ثم يعيده من البداية.
+     * نوقفه فقط عندما يختفي التطبيق فعلاً (onStop) ونحفظ الموضع.
+     */
     @Override
-    protected void onPause() {
-        super.onPause();
-        if (mediaPlayer != null) {
-            try {
-                wasPlayingBeforeBackground = mediaPlayer.isPlaying();
-            } catch (Exception e) {
-                wasPlayingBeforeBackground = !currentAudioUrl.isEmpty();
-            }
-            stopNativeAudio();
+    protected void onStop() {
+        super.onStop();
+        if (!currentAudioUrl.isEmpty() && mediaPlayer != null) {
+            wasPlayingBeforeBackground = true;
+            try { savedPositionMs = mediaPlayer.getCurrentPosition(); } catch (Exception e) { savedPositionMs = 0; }
+            audioGeneration++;
+            cancelWatchdog();
+            releasePlayer();
         }
     }
 
@@ -115,7 +173,66 @@ public class MainActivity extends Activity {
         hideSystemUI();
         if (wasPlayingBeforeBackground && !currentAudioUrl.isEmpty() && !isSleeping) {
             wasPlayingBeforeBackground = false;
-            startNativeAudio(currentAudioUrl, false);
+            startNativeAudio(currentAudioUrl, false, savedPositionMs);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(periodicSync);
+        cancelWatchdog();
+        audioGeneration++;
+        releasePlayer();
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try { wakeLock.release(); } catch (Exception ignored) {}
+        }
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------
+    // SSL / TLS لـ Android 4.4
+    // ------------------------------------------------------------------
+
+    /** يفعّل TLS 1.1/1.2 (معطلة افتراضياً على API 19) ويتجاوز فحص الشهادات. */
+    private static class LegacyTlsSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+
+        LegacyTlsSocketFactory(SSLSocketFactory delegate) { this.delegate = delegate; }
+
+        @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
+        @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return enable(delegate.createSocket(s, host, port, autoClose));
+        }
+        @Override
+        public Socket createSocket(String host, int port) throws IOException, UnknownHostException {
+            return enable(delegate.createSocket(host, port));
+        }
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException, UnknownHostException {
+            return enable(delegate.createSocket(host, port, localHost, localPort));
+        }
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            return enable(delegate.createSocket(host, port));
+        }
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            return enable(delegate.createSocket(address, port, localAddress, localPort));
+        }
+
+        private Socket enable(Socket s) {
+            if (s instanceof SSLSocket) {
+                SSLSocket ssl = (SSLSocket) s;
+                try {
+                    ssl.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.1", "TLSv1"});
+                } catch (Exception e) {
+                    try { ssl.setEnabledProtocols(new String[]{"TLSv1.1", "TLSv1"}); } catch (Exception ignored) {}
+                }
+            }
+            return s;
         }
     }
 
@@ -128,14 +245,24 @@ public class MainActivity extends Activity {
                     public void checkServerTrusted(X509Certificate[] certs, String authType) {}
                 }
             };
-            SSLContext sc = SSLContext.getInstance("TLS");
+            SSLContext sc;
+            try {
+                sc = SSLContext.getInstance("TLSv1.2");
+            } catch (Exception e) {
+                sc = SSLContext.getInstance("TLS");
+            }
             sc.init(null, trustAllCerts, new SecureRandom());
-            HttpsURLConnection.setDefaultSSLSocketFactory(sc.getSocketFactory());
+            legacySslFactory = new LegacyTlsSocketFactory(sc.getSocketFactory());
+            HttpsURLConnection.setDefaultSSLSocketFactory(legacySslFactory);
             HttpsURLConnection.setDefaultHostnameVerifier(new HostnameVerifier() {
                 public boolean verify(String hostname, SSLSession session) { return true; }
             });
         } catch (Exception ignored) {}
     }
+
+    // ------------------------------------------------------------------
+    // الكاش وتحديث index.html
+    // ------------------------------------------------------------------
 
     private File getCachedHtmlFile() {
         return new File(getFilesDir(), "cached_index.html");
@@ -151,86 +278,126 @@ public class MainActivity extends Activity {
     }
 
     private void syncRemotePageInBackground() {
+        if (syncing) return;
+        syncing = true;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     String remoteHtml = downloadText(REMOTE_URL + "?t=" + System.currentTimeMillis());
-                    if (remoteHtml != null && remoteHtml.contains("<!DOCTYPE html>") && remoteHtml.contains("prayers-grid")) {
-                        File cached = getCachedHtmlFile();
-                        String existing = "";
-                        if (cached.exists()) {
-                            existing = readFileText(cached);
-                        }
-                        if (!remoteHtml.equals(existing)) {
-                            FileOutputStream fos = new FileOutputStream(cached);
-                            fos.write(remoteHtml.getBytes("UTF-8"));
-                            fos.close();
-                            runOnUiThread(new Runnable() {
-                                @Override
-                                public void run() {
-                                    webView.loadUrl("file://" + getCachedHtmlFile().getAbsolutePath());
-                                }
-                            });
-                        }
+                    if (remoteHtml == null || remoteHtml.length() < 1000) return;
+                    // فحص غير حساس لحالة الأحرف (<!doctype html> أو <!DOCTYPE html>)
+                    if (!remoteHtml.toLowerCase(Locale.US).contains("<!doctype html")) return;
+                    if (!remoteHtml.contains("prayers-grid")) return;
+
+                    File cached = getCachedHtmlFile();
+                    String existing = "";
+                    if (cached.exists()) existing = readFileText(cached);
+                    if (remoteHtml.equals(existing)) return;
+
+                    // كتابة إلى ملف مؤقت ثم إعادة تسمية: لا يتلف الكاش إذا انقطع التيار
+                    File tmp = new File(getFilesDir(), "cached_index.html.tmp");
+                    FileOutputStream fos = new FileOutputStream(tmp);
+                    try {
+                        fos.write(remoteHtml.getBytes("UTF-8"));
+                        fos.flush();
+                    } finally {
+                        fos.close();
                     }
-                } catch (Exception ignored) {}
+                    if (!tmp.renameTo(cached)) {
+                        cached.delete();
+                        if (!tmp.renameTo(cached)) return;
+                    }
+                    pendingReload = true;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() { applyPendingReload(); }
+                    });
+                } catch (Exception ignored) {
+                } finally {
+                    syncing = false;
+                }
             }
         }).start();
+    }
+
+    /** لا نعيد تحميل الصفحة أثناء تشغيل التسلسل الصوتي حتى لا نقطعه. */
+    private boolean isPlaybackBusy() {
+        return jsBusy || !currentAudioUrl.isEmpty();
+    }
+
+    private void applyPendingReload() {
+        if (!pendingReload || webView == null) return;
+        if (isPlaybackBusy()) return;
+        pendingReload = false;
+        webView.loadUrl("file://" + getCachedHtmlFile().getAbsolutePath());
     }
 
     private String readFileText(File file) {
         try {
             FileInputStream fis = new FileInputStream(file);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(fis, "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append("\n");
+            try {
+                return readAll(fis);
+            } finally {
+                fis.close();
             }
-            reader.close();
-            return sb.toString();
         } catch (Exception e) {
             return "";
         }
     }
 
-    private String downloadText(String urlString) {
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(urlString);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(15000);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.6");
-
-            int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307 || code == 308) {
-                String newUrl = conn.getHeaderField("Location");
-                conn.disconnect();
-                if (newUrl != null && !newUrl.isEmpty()) {
-                    return downloadText(newUrl);
-                }
-            }
-            if (code != 200) return null;
-
-            InputStream is = conn.getInputStream();
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append("\n");
-            }
-            reader.close();
-            return sb.toString();
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
+    private String readAll(InputStream is) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+        return new String(bos.toByteArray(), "UTF-8");
     }
+
+    /** تحميل نص مع اتباع التحويلات يدوياً (HttpURLConnection لا يتبع http→https تلقائياً). */
+    private String downloadText(String urlString) {
+        String current = urlString;
+        for (int i = 0; i < 6; i++) {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(current);
+                conn = (HttpURLConnection) url.openConnection();
+                if (conn instanceof HttpsURLConnection && legacySslFactory != null) {
+                    ((HttpsURLConnection) conn).setSSLSocketFactory(legacySslFactory);
+                }
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(15000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.7");
+                conn.setRequestProperty("Cache-Control", "no-cache");
+
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.length() == 0) return null;
+                    current = new URL(url, loc).toString(); // يدعم الروابط النسبية
+                    continue;
+                }
+                if (code != 200) return null;
+                InputStream is = conn.getInputStream();
+                try {
+                    return readAll(is);
+                } finally {
+                    is.close();
+                }
+            } catch (Exception e) {
+                return null;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------
+    // الواجهة وإدارة الشاشة
+    // ------------------------------------------------------------------
 
     private void hideSystemUI() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
@@ -242,6 +409,20 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             );
+        }
+    }
+
+    private void setKeepAwake(boolean on) {
+        if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            try {
+                if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire();
+            } catch (Exception ignored) {}
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            try {
+                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+            } catch (Exception ignored) {}
         }
     }
 
@@ -259,26 +440,13 @@ public class MainActivity extends Activity {
         return super.onKeyDown(keyCode, event);
     }
 
-    private void notifyAudioState(final String state) {
-        if (webView != null) {
-            webView.post(new Runnable() {
-                @Override
-                public void run() {
-                    webView.loadUrl("javascript:if(window.onNativeAudioState){window.onNativeAudioState('" + state + "');}");
-                }
-            });
-        }
-    }
-
     private void closeEntireApp() {
         wasPlayingBeforeBackground = false;
-        currentAudioUrl = "";
-        stopNativeAudio();
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (wakeLock != null && wakeLock.isHeld()) {
-            try { wakeLock.release(); } catch (Exception ignored) {}
-        }
-        // الانتقال أولاً إلى الشاشة الرئيسية (Home Launcher) بدلاً من الرجوع إلى مدخل HD1
+        jsBusy = false;
+        stopNativeAudio(false);
+        setKeepAwake(false); // FLAG_KEEP_SCREEN_ON + WakeLock
+        handler.removeCallbacks(periodicSync);
+
         try {
             Intent homeIntent = new Intent(Intent.ACTION_MAIN);
             homeIntent.addCategory(Intent.CATEGORY_HOME);
@@ -293,66 +461,132 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startNativeAudio(final String url, final boolean fallbackToHttp) {
+    // ------------------------------------------------------------------
+    // الصوت الأصلي (MediaPlayer)
+    // ------------------------------------------------------------------
+
+    private void notifyAudioState(final String state) {
+        if (webView != null) {
+            webView.post(new Runnable() {
+                @Override
+                public void run() {
+                    webView.loadUrl("javascript:if(window.onNativeAudioState){window.onNativeAudioState('" + state + "');}");
+                }
+            });
+        }
+    }
+
+    private void cancelWatchdog() {
+        if (prepareWatchdog != null) {
+            handler.removeCallbacks(prepareWatchdog);
+            prepareWatchdog = null;
+        }
+    }
+
+    /** تحرير المشغل بصمت (بدون إشعار JS). */
+    private void releasePlayer() {
+        if (mediaPlayer != null) {
+            try { mediaPlayer.setOnPreparedListener(null); } catch (Exception ignored) {}
+            try { mediaPlayer.setOnCompletionListener(null); } catch (Exception ignored) {}
+            try { mediaPlayer.setOnErrorListener(null); } catch (Exception ignored) {}
+            try { mediaPlayer.stop(); } catch (Exception ignored) {}
+            try { mediaPlayer.release(); } catch (Exception ignored) {}
+            mediaPlayer = null;
+        }
+    }
+
+    private void handleNativeFailure(String url, boolean triedHttp, int startMs) {
+        audioGeneration++; // إبطال أي callbacks قديمة
+        cancelWatchdog();
+        releasePlayer();
+        if (!triedHttp && url.startsWith("https://")) {
+            startNativeAudio(url.replace("https://", "http://"), true, startMs);
+        } else {
+            currentAudioUrl = ""; // حتى لا يعيد onResume تشغيله بعد انتقال JS إلى <audio>
+            notifyAudioState("error");
+        }
+    }
+
+    private void startNativeAudio(final String url, final boolean triedHttp, final int startMs) {
         currentAudioUrl = url;
+        final int gen = ++audioGeneration;
+        cancelWatchdog();
+        releasePlayer();
         notifyAudioState("loading");
         try {
-            if (mediaPlayer != null) {
-                try { mediaPlayer.stop(); } catch (Exception ignored) {}
-                try { mediaPlayer.release(); } catch (Exception ignored) {}
-                mediaPlayer = null;
-            }
-            mediaPlayer = new MediaPlayer();
-            mediaPlayer.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            mediaPlayer.setLooping(loopAudio);
-            mediaPlayer.setDataSource(url);
-            mediaPlayer.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+            final boolean[] prepared = new boolean[]{false};
+            MediaPlayer mp = new MediaPlayer();
+            mediaPlayer = mp;
+            mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            mp.setLooping(loopAudio);
+            mp.setDataSource(url);
+            mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 @Override
-                public void onPrepared(MediaPlayer mp) {
-                    mp.setLooping(loopAudio);
-                    mp.start();
+                public void onPrepared(MediaPlayer p) {
+                    if (gen != audioGeneration) return;
+                    prepared[0] = true;
+                    cancelWatchdog();
+                    p.setLooping(loopAudio);
+                    if (startMs > 0) {
+                        try { p.seekTo(startMs); } catch (Exception ignored) {}
+                    }
+                    p.start();
                     notifyAudioState("playing");
                 }
             });
-            mediaPlayer.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                 @Override
-                public void onCompletion(MediaPlayer mp) {
+                public void onCompletion(MediaPlayer p) {
+                    if (gen != audioGeneration) return;
                     if (!loopAudio) {
+                        currentAudioUrl = "";
                         notifyAudioState("ended");
                     }
                 }
             });
-            mediaPlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+            mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 @Override
-                public boolean onError(MediaPlayer mp, int what, int extra) {
-                    if (!fallbackToHttp && url.startsWith("https://")) {
-                        startNativeAudio(url.replace("https://", "http://"), true);
-                    } else {
+                public boolean onError(MediaPlayer p, int what, int extra) {
+                    if (gen != audioGeneration) return true;
+                    if (prepared[0]) {
+                        // خطأ أثناء التشغيل: لا نعيد المحاولة بـ http، نسلّم لـ <audio> مباشرة
+                        audioGeneration++;
+                        cancelWatchdog();
+                        releasePlayer();
+                        currentAudioUrl = "";
                         notifyAudioState("error");
+                    } else {
+                        handleNativeFailure(url, triedHttp, startMs);
                     }
                     return true;
                 }
             });
-            mediaPlayer.prepareAsync();
+            // مؤقت حماية: على 4.4 قد يتعلق prepareAsync بلا خطأ عند فشل TLS
+            prepareWatchdog = new Runnable() {
+                @Override
+                public void run() {
+                    if (gen != audioGeneration) return;
+                    handleNativeFailure(url, triedHttp, startMs);
+                }
+            };
+            handler.postDelayed(prepareWatchdog, PREPARE_TIMEOUT_MS);
+            mp.prepareAsync();
         } catch (Exception e) {
-            if (!fallbackToHttp && url.startsWith("https://")) {
-                startNativeAudio(url.replace("https://", "http://"), true);
-            } else {
-                notifyAudioState("error");
-            }
+            handleNativeFailure(url, triedHttp, startMs);
         }
     }
 
-    private void stopNativeAudio() {
-        try {
-            if (mediaPlayer != null) {
-                if (mediaPlayer.isPlaying()) mediaPlayer.stop();
-                mediaPlayer.release();
-                mediaPlayer = null;
-            }
-        } catch (Exception ignored) {}
-        notifyAudioState("stopped");
+    private void stopNativeAudio(boolean notify) {
+        audioGeneration++;
+        cancelWatchdog();
+        releasePlayer();
+        currentAudioUrl = "";
+        if (notify) notifyAudioState("stopped");
     }
+
+    // ------------------------------------------------------------------
+    // الجسر بين JavaScript وJava
+    // ------------------------------------------------------------------
 
     public class AndroidBridge {
         @JavascriptInterface
@@ -360,7 +594,9 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    startNativeAudio(url, false);
+                    wasPlayingBeforeBackground = false;
+                    savedPositionMs = 0;
+                    startNativeAudio(url, false, 0);
                 }
             });
         }
@@ -371,7 +607,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     wasPlayingBeforeBackground = false;
-                    stopNativeAudio();
+                    stopNativeAudio(true);
                 }
             });
         }
@@ -393,11 +629,33 @@ public class MainActivity extends Activity {
         public void closeApp() {
             runOnUiThread(new Runnable() {
                 @Override
-                public void run() {
-                    closeEntireApp();
-                }
+                public void run() { closeEntireApp(); }
             });
         }
+
+        /** جديد: تفعيل/تحرير قفل الشاشة بدون إغلاق التطبيق. */
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() { setKeepAwake(on); }
+            });
+        }
+
+        /** جديد: تخبر الجافا أن JS يشغّل التسلسل الصوتي، فلا يُعاد تحميل الصفحة وقتها. */
+        @JavascriptInterface
+        public void setBusy(final boolean busy) {
+            jsBusy = busy;
+            if (!busy) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() { applyPendingReload(); }
+                });
+            }
+        }
+
+        @JavascriptInterface
+        public int getBridgeVersion() { return 27; }
 
         @JavascriptInterface
         public String fetchText(String url) {
@@ -436,12 +694,5 @@ public class MainActivity extends Activity {
                 }
             });
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        stopNativeAudio();
-        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-        super.onDestroy();
     }
 }
