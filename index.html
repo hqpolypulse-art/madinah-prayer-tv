@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v2.9-Universal">
+<meta name="application-name" content="MadinahTV v3.0-Universal">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https: http: file:; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
@@ -247,6 +247,11 @@
 (function () {
   'use strict';
   var HOST_BASE = 'https://madinah-prayer-tv.pages.dev/';
+
+  // إعدادات إعادة المحاولة عند تعذر تشغيل ملف (بعد فشل MediaPlayer ثم <audio> بـ https ثم http)
+  var MAX_TRACK_RETRIES = 12;      // عدد المحاولات قبل الانتقال للملف التالي حتى لا يبقى التلفاز مستيقظاً للأبد
+  var RETRY_DELAY_MS = 10000;      // الفاصل بين المحاولات
+
   var player = document.getElementById('quran-player');
   var reciterSelect = document.getElementById('reciter-select');
   var ruqyahSelect = document.getElementById('ruqyah-select');
@@ -277,6 +282,10 @@
   var lastRequests = {};
   var isAudioPlaying = false;
   var usingWebPlayer = false;
+  var webCurrentUrl = '';
+  var webTriedHttp = false;
+  var retryCount = 0;
+  var retryTimer = null;
   var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
   if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
     cache = {version: 2, days: {}};
@@ -478,16 +487,21 @@
     putStored('reciter_url', state.reciterUrl);
     putStored('ruqyah_url_v2', state.ruqyahUrl);
   }
+
+  // استدعاء آمن لأي دالة في AndroidBridge (تتجاهل الدوال غير الموجودة في APK القديم)
   function bridgeCall(method, args) {
     try {
-      if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
-        if (method === 'setSchedule') window.AndroidBridge.setSchedule(args[0], args[1], args[2]);
-        else if (method === 'playAudio') window.AndroidBridge.playAudio(args[0]);
-        else if (method === 'setLoopMode') window.AndroidBridge.setLoopMode(args[0]);
-        else window.AndroidBridge[method]();
-      }
+      var b = window.AndroidBridge;
+      if (!b || typeof b[method] !== 'function') return;
+      args = args || [];
+      if (args.length === 0) b[method]();
+      else if (args.length === 1) b[method](args[0]);
+      else b[method](args[0], args[1], args[2]);
     } catch (error) {}
   }
+  // يمنع Java من استبدال الصفحة وإعادة تحميلها أثناء التسلسل الصوتي (يعمل مع النسخة الجديدة من MainActivity فقط)
+  function setSequenceBusy(busy) { bridgeCall('setBusy', [busy === true]); }
+
   function syncNativeSchedule() {
     bridgeCall('setSchedule', [state.scheduleEnabled, state.startHour, state.endHour]);
     bridgeCall('setLoopMode', [false]);
@@ -520,10 +534,13 @@
     return { item: list[idx], index: idx, total: list.length };
   }
 
-  function showPlaying() {
+  function markActive() {
     isAudioPlaying = true;
     btnAudio.textContent = 'إيقاف';
     btnAudio.classList.add('playing');
+  }
+  function showPlaying() {
+    markActive();
     var cur = currentTrack();
     stageTitle.textContent = 'المرحلة ' + (cur.index + 1) + '/' + cur.total + ': ' + (cur.index === 0 ? 'سورة البقرة' : 'الرقية الشرعية');
     statusText.textContent = 'يعمل الآن: ' + cur.item.title;
@@ -536,15 +553,26 @@
     statusText.textContent = msg;
   }
 
+  function clearRetry() {
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  }
+
   function finishSequenceAndExit() {
+    clearRetry();
+    retryCount = 0;
     if (state.loop24h) {
+      // نسمح لـ Java بتطبيق أي تحديث معلّق بين الدورات؛ إن أُعيد تحميل الصفحة فستبدأ الدورة تلقائياً
       state.trackIndex = 0;
-      startAudio();
+      setSequenceBusy(false);
+      setTimeout(function () {
+        if (!state.userPaused && !state.isSleeping) startAudio();
+      }, 1500);
     } else {
+      // لا نستدعي setBusy(false) هنا حتى لا تُعاد تحميل الصفحة بدل إغلاق التطبيق
       showStopped('اكتملت البقرة والرقية — جارٍ إغلاق التطبيق...');
-      bridgeCall('sleepScreen');
       setTimeout(function () {
         if (window.AndroidBridge && typeof window.AndroidBridge.closeApp === 'function') {
+          // closeApp في Java يحرر FLAG_KEEP_SCREEN_ON وWakeLock ثم يعود للشاشة الرئيسية
           bridgeCall('closeApp');
         } else {
           try { window.close(); } catch (e) {}
@@ -554,6 +582,8 @@
   }
 
   function handleAudioEnded() {
+    clearRetry();
+    retryCount = 0;
     var list = buildPlaylist();
     if (state.trackIndex + 1 < list.length) {
       state.trackIndex++;
@@ -562,20 +592,52 @@
     }
     finishSequenceAndExit();
   }
-  player.addEventListener('ended', handleAudioEnded);
-  player.addEventListener('error', function () {
-    if (usingWebPlayer) {
-      var cur = currentTrack();
-      showStopped('تعذر تشغيل: ' + cur.item.title);
+
+  // فشل الملف بعد كل البدائل: نعيد المحاولة على نفس الملف، ثم ننتقل للتالي فقط إذا استنفدنا المحاولات
+  function handleTrackFailure() {
+    if (retryTimer) return;
+    usingWebPlayer = false;
+    var cur = currentTrack();
+    retryCount++;
+    markActive();
+    if (retryCount <= MAX_TRACK_RETRIES) {
+      statusText.textContent = 'تعذر تشغيل ' + cur.item.title + ' — إعادة المحاولة ' + retryCount + '/' + MAX_TRACK_RETRIES;
+      retryTimer = setTimeout(function () {
+        retryTimer = null;
+        startAudio();
+      }, RETRY_DELAY_MS);
+    } else {
+      statusText.textContent = 'تعذر تشغيل ' + cur.item.title + ' — الانتقال للتالي';
+      retryCount = 0;
+      handleAudioEnded();
     }
+  }
+
+  player.addEventListener('ended', function () {
+    if (usingWebPlayer) handleAudioEnded();
+  });
+  player.addEventListener('playing', function () {
+    if (usingWebPlayer) { retryCount = 0; clearRetry(); showPlaying(); }
+  });
+  player.addEventListener('error', function () {
+    if (!usingWebPlayer) return;
+    // سلسلة البدائل في WebView: https ثم http ثم إعادة المحاولة
+    if (!webTriedHttp && webCurrentUrl.indexOf('https://') === 0) {
+      playViaWebAudio(webCurrentUrl.replace('https://', 'http://'), true);
+      return;
+    }
+    handleTrackFailure();
   });
 
-  function playViaWebAudio(url) {
+  function playViaWebAudio(url, triedHttp) {
     usingWebPlayer = true;
+    webCurrentUrl = url;
+    webTriedHttp = triedHttp === true;
     player.loop = false;
     player.src = url;
     player.load();
-    var p = player.play();
+    var p = null;
+    try { p = player.play(); } catch (e) { p = null; }
     if (p && typeof p.then === 'function') {
       p.then(showPlaying, function () {
         showStopped('اضغط تشغيل مرة واحدة لبدء الصوت');
@@ -588,31 +650,40 @@
   window.onNativeAudioState = function (st) {
     if (usingWebPlayer) return;
     var cur = currentTrack();
-    if (st === 'playing') showPlaying();
+    if (st === 'playing') { retryCount = 0; clearRetry(); showPlaying(); }
     else if (st === 'loading') statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + '...';
     else if (st === 'ended') handleAudioEnded();
     else if (st === 'error') {
-      // في حال تعذر تشغيل الملف في MediaPlayer لأندرويد 4.4، نجرب مشغل WebView الداخلي فوراً
+      if (state.userPaused || state.isSleeping === true) return;
+      // تعذر MediaPlayer (https ثم http) على Android 4.4 → ننتقل فوراً إلى <audio> دون تخطي الملف
       statusText.textContent = 'تشغيل بديل لـ: ' + cur.item.title + '...';
-      playViaWebAudio(cur.item.url);
+      playViaWebAudio(cur.item.url, false);
     }
     else showStopped('تم إيقاف الصوت');
   };
 
   function startAudio() {
     if (state.userPaused || !isWithinSchedule(new Date())) return;
+    clearRetry();
+    try { player.pause(); } catch (e) {}   // لا يتداخل صوت المشغلين
     usingWebPlayer = false;
+    setSequenceBusy(true);
+    bridgeCall('keepAwake', [true]);
     bridgeCall('wakeScreen');
     bridgeCall('setLoopMode', [false]);
     var cur = currentTrack();
+    markActive();
+    statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + '...';
     if (hasNativeBridge()) {
-      // نشغل كل الملفات (البقرة والرقية) عبر مشغل الجافا الأصلي أولاً لأنه يمنع نوم التلفزيون
+      // المحاولة الأولى دائماً عبر مشغل الجافا الأصلي، وعند فشله يصل 'error' فننتقل لـ <audio>
       bridgeCall('playAudio', [cur.item.url]);
     } else {
-      playViaWebAudio(cur.item.url);
+      playViaWebAudio(cur.item.url, false);
     }
   }
   function stopAudio() {
+    clearRetry();
+    retryCount = 0;
     usingWebPlayer = false;
     if (hasNativeBridge()) {
       bridgeCall('stopAudio');
@@ -621,7 +692,7 @@
     showStopped(state.userPaused ? 'تم إيقاف الصوت يدوياً' : 'وضع الراحة حسب الجدولة');
   }
 
-  // الحفاظ على يقظة الشاشة ومنع عداد الإطفاء (050 ثانية) أثناء التشغيل فقط
+  // الحفاظ على يقظة الشاشة أثناء التشغيل فقط
   setInterval(function () {
     if (isAudioPlaying && !state.isSleeping) {
       bridgeCall('wakeScreen');
@@ -630,16 +701,24 @@
 
   function applyScreenPower(shouldBeOn) {
     if (state.isSleeping === !shouldBeOn) return;
+    var wasSleeping = state.isSleeping === true;
     state.isSleeping = !shouldBeOn;
     sleepOverlay.style.display = shouldBeOn ? 'none' : 'flex';
-    if (!shouldBeOn) stopAudio();
+    if (!shouldBeOn) {
+      stopAudio();
+      setSequenceBusy(false);   // وقت الراحة: يُسمح بتطبيق تحديث الصفحة
+    }
     bridgeCall(shouldBeOn ? 'wakeScreen' : 'sleepScreen');
     if (!shouldBeOn) sleepOverlay.focus();
+    else if (wasSleeping && !state.userPaused) {
+      // بداية نافذة الجدولة أو الإيقاظ المؤقت: نبدأ التسلسل من البقرة
+      state.trackIndex = 0;
+      startAudio();
+    }
   }
   window.wakeFromOverlay = function () {
     state.temporaryWakeUntil = new Date().getTime() + 300000;
     applyScreenPower(true);
-    startAudio();
   };
 
   var focusables = [reciterSelect, ruqyahSelect, btnLoop, startSelect, endSelect, btnSched, btnAudio];
@@ -688,6 +767,7 @@
   reciterSelect.addEventListener('change', function () {
     state.reciterUrl = reciterSelect.value;
     state.trackIndex = 0;
+    retryCount = 0;
     saveState();
     state.userPaused = false;
     startAudio();
@@ -697,12 +777,14 @@
     saveState();
     if (state.trackIndex > 0 && !state.userPaused) {
       state.trackIndex = 1;
+      retryCount = 0;
       startAudio();
     }
   });
   btnAudio.addEventListener('click', function () {
     if (!isAudioPlaying) {
       state.userPaused = false;
+      retryCount = 0;
       startAudio();
     } else {
       state.userPaused = true;
@@ -710,16 +792,15 @@
     }
   });
 
+  // جلب JSON: AndroidBridge.fetchText أولاً (يتجاوز مشاكل شهادات 4.4) ثم XMLHttpRequest كبديل
   function requestJSON(url, success, failure) {
     if (window.AndroidBridge && typeof window.AndroidBridge.fetchText === 'function') {
+      var parsed = null;
       try {
         var raw = window.AndroidBridge.fetchText(url);
-        if (raw) {
-          var parsed = JSON.parse(raw);
-          success(parsed);
-          return;
-        }
-      } catch (e) {}
+        if (raw) parsed = JSON.parse(raw);
+      } catch (e) { parsed = null; }
+      if (parsed) { success(parsed); return; }
     }
     var xhr = new XMLHttpRequest();
     var done = false;
@@ -747,6 +828,8 @@
     var now = new Date().getTime();
     if (inFlight[id] || (!force && lastRequests[id] && now - lastRequests[id] < 3600000)) return;
     inFlight[id] = true; lastRequests[id] = now;
+    var cm = madinahDate(new Date());
+    var isCurrentMonth = (id === cm.getUTCFullYear() + '-' + pad(cm.getUTCMonth() + 1));
     var path = '/v1/calendarByCity/' + year + '/' + month + '?city=Madinah&country=Saudi%20Arabia&method=4';
     function handleJson(json) {
       inFlight[id] = false;
@@ -757,8 +840,8 @@
           if (validTimings(data) && key.substring(0, 7) === id) { cache.days[key] = data; accepted++; }
         }
       }
-      prayerNetworkOK = accepted > 0;
       if (accepted) {
+        prayerNetworkOK = true;
         pruneCache(); putStored('madinah_calendar_v2', JSON.stringify(cache));
         renderedKey = ''; selectToday();
       }
@@ -766,7 +849,8 @@
     }
     requestJSON('https://api.aladhan.com' + path, handleJson, function () {
       requestJSON('http://api.aladhan.com' + path, handleJson, function () {
-        inFlight[id] = false; prayerNetworkOK = false;
+        inFlight[id] = false;
+        if (isCurrentMonth) prayerNetworkOK = false;
         selectToday(); updateScheduleUI();
       });
     });
@@ -776,8 +860,11 @@
     if (!validClock(now)) { updateScheduleUI(); return; }
     var md = madinahDate(now);
     fetchMonth(md.getUTCFullYear(), md.getUTCMonth() + 1, force === true);
+    // الشهر التالي بعد تأخير حتى لا تتجمد الواجهة (fetchText متزامن)
     var next = new Date(Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1));
-    fetchMonth(next.getUTCFullYear(), next.getUTCMonth() + 1, force === true);
+    setTimeout(function () {
+      fetchMonth(next.getUTCFullYear(), next.getUTCMonth() + 1, force === true);
+    }, 8000);
   }
   function renderTimings(data) {
     for (var i = 0; i < prayerOrder.length; i++) {
@@ -830,7 +917,9 @@
     document.getElementById('clock-ampm').textContent = h >= 12 ? 'م' : 'ص';
     document.getElementById('greg-text').textContent = md.getUTCDate() + ' ' + monthsAr[md.getUTCMonth()] + ' ' + md.getUTCFullYear() + ' م — توقيت المدينة';
     if (key !== lastDayKey) {
-      lastDayKey = key; selectToday(); fetchPrayerTimes(false); updateScheduleUI();
+      lastDayKey = key; selectToday(); updateScheduleUI();
+      // تأجيل الجلب حتى يبدأ الصوت أولاً (fetchText متزامن ويجمّد JS أثناء الطلب)
+      setTimeout(function () { fetchPrayerTimes(false); }, 3000);
     }
     var activeWindow = isWithinSchedule(now);
     applyScreenPower(activeWindow);
@@ -872,10 +961,17 @@
       title.style.fontSize = size + 'px'; hijri.style.fontSize = (size * 0.85) + 'px';
     }
   }
-  selectToday(); syncNativeSchedule(); updateLoopUI(); updateScheduleUI(); fetchPrayerTimes(false); fetchWeather();
+
+  selectToday(); syncNativeSchedule(); updateLoopUI(); updateScheduleUI();
   setInterval(tick, 1000); tick(); fitHeader();
   btnAudio.focus();
   setTimeout(function () { startAudio(); }, 1200);
+
+  // الطقس: أول جلب بعد بدء الصوت ثم تحديث كل 30 دقيقة
+  setTimeout(fetchWeather, 9000);
+  setInterval(fetchWeather, 1800000);
+  // إن فشل جلب المواقيت (لا اتصال عند الإقلاع) نعيد المحاولة كل 10 دقائق بدل الانتظار لليوم التالي
+  setInterval(function () { if (!prayerNetworkOK) fetchPrayerTimes(true); }, 600000);
 })();
 </script>
 </body>
