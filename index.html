@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v3.0-Universal">
+<meta name="application-name" content="MadinahTV v3.1-Universal">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https: http: file:; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
@@ -126,7 +126,7 @@
   }
   .reciter-info { max-width: 24%; min-width: 0; margin-left: 0.6vw; }
   .reciter-title { font-size: 1.05vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reciter-sub { font-size: 0.9vw; color: #b8d0e8; white-space: normal; }
+  .reciter-sub { font-size: 0.9vw; color: #b8d0e8; white-space: normal; max-height: 5.6em; overflow: hidden; line-height: 1.4; }
   .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; flex-shrink: 0; -webkit-flex-shrink: 0; }
   .controls-group > * + * { margin-right: 0.4vw; }
   .controls-group label { font-size: 0.88vw; white-space: nowrap; }
@@ -247,10 +247,14 @@
 (function () {
   'use strict';
   var HOST_BASE = 'https://madinah-prayer-tv.pages.dev/';
+  var GH_BASE = 'https://raw.githubusercontent.com/hqpolypulse-art/madinah-prayer-tv/main/';
 
-  // إعدادات إعادة المحاولة عند تعذر تشغيل ملف (بعد فشل MediaPlayer ثم <audio> بـ https ثم http)
-  var MAX_TRACK_RETRIES = 12;      // عدد المحاولات قبل الانتقال للملف التالي حتى لا يبقى التلفاز مستيقظاً للأبد
-  var RETRY_DELAY_MS = 10000;      // الفاصل بين المحاولات
+  // حماية التسلسل الصوتي:
+  var MIN_VALID_PLAY_MS = 15000;   // أي ملف ينتهي قبل 15 ثانية من بدء تشغيله الفعلي يُعدّ فاشلاً وليس منتهياً
+  var RETRY_FAST_MS = 10000;       // الفاصل بين جولات المحاولة الأولى
+  var RETRY_SLOW_MS = 60000;       // الفاصل بعد FAST_ROUNDS جولات فاشلة
+  var FAST_ROUNDS = 6;
+  var WEB_START_TIMEOUT_MS = 25000; // مهلة بدء <audio> قبل اعتباره فاشلاً
 
   var player = document.getElementById('quran-player');
   var reciterSelect = document.getElementById('reciter-select');
@@ -284,8 +288,12 @@
   var usingWebPlayer = false;
   var webCurrentUrl = '';
   var webTriedHttp = false;
-  var retryCount = 0;
   var retryTimer = null;
+  var webWatchdog = null;
+  var failRounds = 0;      // عدد جولات الفشل الكاملة للملف الحالي
+  var candIndex = 0;       // رقم المصدر الجاري تجربته للملف الحالي
+  var playStartedAt = 0;   // لحظة بدء التشغيل الفعلي (ms، ساعة رتيبة)
+  var verified = [];       // verified[i] = true إذا اكتمل الملف i فعلاً (>= 15 ث)
   var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
   if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
     cache = {version: 2, days: {}};
@@ -467,16 +475,21 @@
   function buildPlaylist() {
     var reciterName = reciterSelect.options[reciterSelect.selectedIndex].text;
     var list = [
-      { title: 'البقرة: ' + reciterName, url: state.reciterUrl }
+      { title: 'البقرة: ' + reciterName, urls: [state.reciterUrl] }
     ];
     if (state.ruqyahUrl === 'BUILTIN_3_PARTS') {
-      list.push({ title: 'الرقية الشرعية (الجزء الأول)', url: HOST_BASE + '001001.mp3' });
-      list.push({ title: 'الرقية الشرعية (الجزء الثاني)', url: HOST_BASE + '001002.mp3' });
-      list.push({ title: 'الرقية الشرعية (الجزء الثالث)', url: HOST_BASE + '001003.mp3' });
+      list.push({ title: 'الرقية الشرعية (الجزء الأول)', urls: ruqyahSources('001001.mp3') });
+      list.push({ title: 'الرقية الشرعية (الجزء الثاني)', urls: ruqyahSources('001002.mp3') });
+      list.push({ title: 'الرقية الشرعية (الجزء الثالث)', urls: ruqyahSources('001003.mp3') });
     } else {
-      list.push({ title: ruqyahSelect.options[ruqyahSelect.selectedIndex].text, url: state.ruqyahUrl });
+      list.push({ title: ruqyahSelect.options[ruqyahSelect.selectedIndex].text, urls: [state.ruqyahUrl] });
     }
     return list;
+  }
+  // مصادر ملف الرقية بالترتيب: Cloudflare ثم GitHub (أو العكس إذا نجح GitHub سابقاً على هذا الجهاز)
+  function ruqyahSources(name) {
+    var a = HOST_BASE + name, b = GH_BASE + name;
+    return getStored('ruqyah_src', '') === 'GitHub' ? [b, a] : [a, b];
   }
 
   function saveState() {
@@ -553,23 +566,118 @@
     statusText.textContent = msg;
   }
 
+  function clearWebWatchdog() {
+    if (webWatchdog) { clearTimeout(webWatchdog); webWatchdog = null; }
+  }
   function clearRetry() {
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    clearWebWatchdog();
+  }
+  // ساعة رتيبة: لا تتأثر بتغيير توقيت النظام أثناء التشغيل
+  function nowMs() {
+    try { if (window.performance && typeof window.performance.now === 'function') return window.performance.now(); } catch (e) {}
+    return new Date().getTime();
+  }
+  function srcLabel(url) {
+    var m = /^https?:\/\/([^\/]+)/.exec(String(url || ''));
+    var host = m ? m[1] : String(url || '');
+    if (host.indexOf('pages.dev') !== -1) return 'Cloudflare';
+    if (host.indexOf('githubusercontent') !== -1) return 'GitHub';
+    return host;
+  }
+  function currentUrl() {
+    var cur = currentTrack();
+    return cur.item.urls[Math.min(candIndex, cur.item.urls.length - 1)];
+  }
+  function srcInfo() {
+    var n = currentTrack().item.urls.length;
+    return n > 1 ? ' [المصدر ' + (candIndex + 1) + '/' + n + ': ' + srcLabel(currentUrl()) + ']' : '';
+  }
+  function resetVerified(fromIndex) {
+    if (verified.length > fromIndex) verified.length = fromIndex;
+  }
+  function firstUnverified() {
+    var total = buildPlaylist().length;
+    for (var i = 0; i < total; i++) if (!verified[i]) return i;
+    return -1;
+  }
+  // بدء ملف جديد (أو إعادة بدء بطلب المستخدم) من المصدر الأول
+  function beginTrack() {
+    candIndex = 0;
+    failRounds = 0;
+    startAudio();
+  }
+
+  // نقطة الفشل الوحيدة لأي مصدر: تجربة المصدر التالي، وعند استنفادها جولة جديدة. لا تتخطى الملف ولا تُغلق التطبيق.
+  function failCurrent(reason) {
+    if (retryTimer) return;
+    clearWebWatchdog();
+    usingWebPlayer = false;
+    playStartedAt = 0;
+    try { player.pause(); } catch (e) {}
+    var cur = currentTrack();
+    var n = cur.item.urls.length;
+    var failedLabel = srcLabel(currentUrl());
+    markActive();                 // تبقى الشاشة مستيقظة ويظهر زر الإيقاف
+    setSequenceBusy(false);       // لا صوت يعمل الآن: يُسمح بتطبيق تحديث الصفحة إن وُجد
+    if (candIndex + 1 < n) {
+      candIndex++;
+      statusText.textContent = 'تعذر ' + cur.item.title + ' من ' + failedLabel + ': ' + reason +
+        ' — تجربة المصدر ' + (candIndex + 1) + '/' + n + ': ' + srcLabel(currentUrl());
+      retryTimer = setTimeout(function () { retryTimer = null; startAudio(); }, 1500);
+      return;
+    }
+    candIndex = 0;
+    failRounds++;
+    var delay = failRounds <= FAST_ROUNDS ? RETRY_FAST_MS : RETRY_SLOW_MS;
+    statusText.textContent = 'تعذر ' + cur.item.title + ' من كل المصادر (' + reason + ') — إعادة بعد ' +
+      Math.round(delay / 1000) + ' ث، الجولة ' + failRounds + ' — لن يُغلق التطبيق';
+    retryTimer = setTimeout(function () { retryTimer = null; startAudio(); }, delay);
+  }
+
+  // انتهاء ملف: لا يُقبل إلا إذا عمل فعلياً 15 ثانية على الأقل
+  function onTrackEnded(source) {
+    var elapsed = playStartedAt ? nowMs() - playStartedAt : 0;
+    if (source === '<audio>') {
+      try {
+        var ct = (player.currentTime || 0) * 1000;
+        if (ct > elapsed) elapsed = ct;
+      } catch (e) {}
+    }
+    if (elapsed < MIN_VALID_PLAY_MS) {
+      failCurrent('انتهى بعد ' + Math.round(elapsed / 1000) + ' ث فقط (' + source + ')');
+      return;
+    }
+    var cur = currentTrack();
+    verified[cur.index] = true;
+    if (state.ruqyahUrl === 'BUILTIN_3_PARTS' && cur.index > 0) {
+      var lbl = srcLabel(currentUrl());
+      if (getStored('ruqyah_src', '') !== lbl) putStored('ruqyah_src', lbl);   // نبدأ به في الأجزاء التالية
+    }
+    handleAudioEnded();
   }
 
   function finishSequenceAndExit() {
     clearRetry();
-    retryCount = 0;
+    // شبكة أمان: لا إغلاق ولا دورة جديدة قبل اكتمال كل الملفات فعلياً
+    var missing = firstUnverified();
+    if (missing !== -1) {
+      state.trackIndex = missing;
+      statusText.textContent = 'لم يكتمل ' + buildPlaylist()[missing].title + ' — لن يُغلق التطبيق، إعادة التشغيل';
+      beginTrack();
+      return;
+    }
     if (state.loop24h) {
       // نسمح لـ Java بتطبيق أي تحديث معلّق بين الدورات؛ إن أُعيد تحميل الصفحة فستبدأ الدورة تلقائياً
       state.trackIndex = 0;
+      resetVerified(0);
       setSequenceBusy(false);
       setTimeout(function () {
-        if (!state.userPaused && !state.isSleeping) startAudio();
+        if (!state.userPaused && !state.isSleeping) beginTrack();
       }, 1500);
     } else {
       // لا نستدعي setBusy(false) هنا حتى لا تُعاد تحميل الصفحة بدل إغلاق التطبيق
-      showStopped('اكتملت البقرة والرقية — جارٍ إغلاق التطبيق...');
+      showStopped('اكتملت البقرة والأجزاء الثلاثة من الرقية — جارٍ إغلاق التطبيق...');
       setTimeout(function () {
         if (window.AndroidBridge && typeof window.AndroidBridge.closeApp === 'function') {
           // closeApp في Java يحرر FLAG_KEEP_SCREEN_ON وWakeLock ثم يعود للشاشة الرئيسية
@@ -583,81 +691,76 @@
 
   function handleAudioEnded() {
     clearRetry();
-    retryCount = 0;
     var list = buildPlaylist();
     if (state.trackIndex + 1 < list.length) {
       state.trackIndex++;
-      startAudio();
+      beginTrack();
       return;
     }
     finishSequenceAndExit();
   }
 
-  // فشل الملف بعد كل البدائل: نعيد المحاولة على نفس الملف، ثم ننتقل للتالي فقط إذا استنفدنا المحاولات
-  function handleTrackFailure() {
-    if (retryTimer) return;
-    usingWebPlayer = false;
-    var cur = currentTrack();
-    retryCount++;
-    markActive();
-    if (retryCount <= MAX_TRACK_RETRIES) {
-      statusText.textContent = 'تعذر تشغيل ' + cur.item.title + ' — إعادة المحاولة ' + retryCount + '/' + MAX_TRACK_RETRIES;
-      retryTimer = setTimeout(function () {
-        retryTimer = null;
-        startAudio();
-      }, RETRY_DELAY_MS);
-    } else {
-      statusText.textContent = 'تعذر تشغيل ' + cur.item.title + ' — الانتقال للتالي';
-      retryCount = 0;
-      handleAudioEnded();
-    }
-  }
-
   player.addEventListener('ended', function () {
-    if (usingWebPlayer) handleAudioEnded();
+    if (usingWebPlayer) onTrackEnded('<audio>');
   });
   player.addEventListener('playing', function () {
-    if (usingWebPlayer) { retryCount = 0; clearRetry(); showPlaying(); }
+    if (!usingWebPlayer) return;
+    clearRetry();
+    if (!playStartedAt) playStartedAt = nowMs();
+    showPlaying();
+  });
+  // احتياط: إذا لم يصل حدث playing في بعض إصدارات WebView نعتمد تقدم التشغيل الفعلي
+  player.addEventListener('timeupdate', function () {
+    if (!usingWebPlayer || playStartedAt) return;
+    var ct = player.currentTime || 0;
+    if (ct > 0.5) { clearWebWatchdog(); playStartedAt = nowMs() - ct * 1000; }
   });
   player.addEventListener('error', function () {
     if (!usingWebPlayer) return;
-    // سلسلة البدائل في WebView: https ثم http ثم إعادة المحاولة
+    clearWebWatchdog();
+    // سلسلة البدائل في WebView لنفس المصدر: https ثم http، ثم المصدر التالي
     if (!webTriedHttp && webCurrentUrl.indexOf('https://') === 0) {
       playViaWebAudio(webCurrentUrl.replace('https://', 'http://'), true);
       return;
     }
-    handleTrackFailure();
+    var code = player.error && player.error.code ? player.error.code : '?';
+    failCurrent('تعذر فتح الملف (MediaPlayer و<audio>، رمز ' + code + ')');
   });
 
   function playViaWebAudio(url, triedHttp) {
     usingWebPlayer = true;
     webCurrentUrl = url;
     webTriedHttp = triedHttp === true;
+    clearWebWatchdog();
+    webWatchdog = setTimeout(function () {
+      webWatchdog = null;
+      if (usingWebPlayer && !playStartedAt) failCurrent('انتهت مهلة تحميل <audio>');
+    }, WEB_START_TIMEOUT_MS);
     player.loop = false;
     player.src = url;
     player.load();
     var p = null;
     try { p = player.play(); } catch (e) { p = null; }
     if (p && typeof p.then === 'function') {
-      p.then(showPlaying, function () {
+      p.then(function () {}, function () {
+        if (player.error) return;   // خطأ تحميل: يعالجه حدث error
         showStopped('اضغط تشغيل مرة واحدة لبدء الصوت');
       });
-    } else {
-      showPlaying();
     }
+    // إظهار "يعمل الآن" يتم عند حدث playing الفعلي وليس قبله
   }
 
   window.onNativeAudioState = function (st) {
     if (usingWebPlayer) return;
     var cur = currentTrack();
-    if (st === 'playing') { retryCount = 0; clearRetry(); showPlaying(); }
-    else if (st === 'loading') statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + '...';
-    else if (st === 'ended') handleAudioEnded();
+    if (st === 'playing') { if (!playStartedAt) playStartedAt = nowMs(); clearRetry(); showPlaying(); }
+    else if (st === 'loading') statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + srcInfo() + '...';
+    else if (st === 'ended') onTrackEnded('MediaPlayer');
     else if (st === 'error') {
       if (state.userPaused || state.isSleeping === true) return;
-      // تعذر MediaPlayer (https ثم http) على Android 4.4 → ننتقل فوراً إلى <audio> دون تخطي الملف
-      statusText.textContent = 'تشغيل بديل لـ: ' + cur.item.title + '...';
-      playViaWebAudio(cur.item.url, false);
+      // تعذر MediaPlayer (https ثم http) على Android 4.4 → ننتقل فوراً إلى <audio> بنفس المصدر دون تخطي الملف
+      statusText.textContent = 'فشل MediaPlayer: ' + cur.item.title + srcInfo() + ' — تجربة <audio>...';
+      playViaWebAudio(currentUrl(), false);
     }
     else showStopped('تم إيقاف الصوت');
   };
@@ -667,24 +770,26 @@
     clearRetry();
     try { player.pause(); } catch (e) {}   // لا يتداخل صوت المشغلين
     usingWebPlayer = false;
+    playStartedAt = 0;
     setSequenceBusy(true);
     bridgeCall('keepAwake', [true]);
     bridgeCall('wakeScreen');
     bridgeCall('setLoopMode', [false]);
     var cur = currentTrack();
+    var url = currentUrl();
     markActive();
-    statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + '...';
+    statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + srcInfo() + '...';
     if (hasNativeBridge()) {
       // المحاولة الأولى دائماً عبر مشغل الجافا الأصلي، وعند فشله يصل 'error' فننتقل لـ <audio>
-      bridgeCall('playAudio', [cur.item.url]);
+      bridgeCall('playAudio', [url]);
     } else {
-      playViaWebAudio(cur.item.url, false);
+      playViaWebAudio(url, false);
     }
   }
   function stopAudio() {
     clearRetry();
-    retryCount = 0;
     usingWebPlayer = false;
+    playStartedAt = 0;
     if (hasNativeBridge()) {
       bridgeCall('stopAudio');
     }
@@ -713,7 +818,8 @@
     else if (wasSleeping && !state.userPaused) {
       // بداية نافذة الجدولة أو الإيقاظ المؤقت: نبدأ التسلسل من البقرة
       state.trackIndex = 0;
-      startAudio();
+      resetVerified(0);
+      beginTrack();
     }
   }
   window.wakeFromOverlay = function () {
@@ -753,7 +859,7 @@
     state.scheduleEnabled = !state.scheduleEnabled;
     state.temporaryWakeUntil = 0;
     saveState(); syncNativeSchedule(); updateScheduleUI();
-    if (isWithinSchedule(new Date()) && !state.userPaused) startAudio();
+    if (isWithinSchedule(new Date()) && !state.userPaused) beginTrack();
     else stopAudio();
   });
   function changeHours() {
@@ -767,25 +873,24 @@
   reciterSelect.addEventListener('change', function () {
     state.reciterUrl = reciterSelect.value;
     state.trackIndex = 0;
-    retryCount = 0;
+    resetVerified(0);
     saveState();
     state.userPaused = false;
-    startAudio();
+    beginTrack();
   });
   ruqyahSelect.addEventListener('change', function () {
     state.ruqyahUrl = ruqyahSelect.value;
     saveState();
     if (state.trackIndex > 0 && !state.userPaused) {
       state.trackIndex = 1;
-      retryCount = 0;
-      startAudio();
+      resetVerified(1);
+      beginTrack();
     }
   });
   btnAudio.addEventListener('click', function () {
     if (!isAudioPlaying) {
       state.userPaused = false;
-      retryCount = 0;
-      startAudio();
+      beginTrack();
     } else {
       state.userPaused = true;
       stopAudio();
