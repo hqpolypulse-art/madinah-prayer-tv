@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="application-name" content="MadinahTV v3.1-Universal">
+<meta name="application-name" content="MadinahTV v3.2-Universal">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.aladhan.com http://api.aladhan.com https://api.open-meteo.com http://api.open-meteo.com; media-src https: http: file:; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>شاشة مواقيت الصلاة - المدينة المنورة</title>
 <style>
@@ -126,7 +126,7 @@
   }
   .reciter-info { max-width: 24%; min-width: 0; margin-left: 0.6vw; }
   .reciter-title { font-size: 1.05vw; color: #f5c542; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reciter-sub { font-size: 0.9vw; color: #b8d0e8; white-space: normal; max-height: 5.6em; overflow: hidden; line-height: 1.4; }
+  .reciter-sub { font-size: 0.9vw; color: #b8d0e8; white-space: normal; max-height: 8.4em; overflow: hidden; line-height: 1.4; }
   .controls-group { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; flex-shrink: 0; -webkit-flex-shrink: 0; }
   .controls-group > * + * { margin-right: 0.4vw; }
   .controls-group label { font-size: 0.88vw; white-space: nowrap; }
@@ -146,6 +146,7 @@
   .btn-audio.playing { background: #e67e22; color: #fff; }
   .btn-sched.active { background: #2ecc71; color: #071b30; font-weight: 700; }
   .btn-loop.active { background: #2ecc71; color: #071b30; font-weight: 700; }
+  .btn-test { background: #8e44ad; color: #fff; font-weight: 700; }
   #sleep-overlay {
     display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
     background: #000000; z-index: 9999;
@@ -229,6 +230,7 @@
         <option value="https://server7.mp3quran.net/shur/Roqyah.mp3">الرقية الشرعية - سعود الشريم</option>
         <option value="https://server11.mp3quran.net/sds/Roqyah.mp3">الرقية الشرعية - عبد الرحمن السديس</option>
       </select>
+      <button id="jump-ruqyah" class="btn-test" tabindex="0">الرقية الآن</button>
       <button id="toggle-loop" class="btn-loop" tabindex="0">الوضع: يغلق بعد الرقية</button>
       <label for="start-hour">من:</label>
       <select id="start-hour" tabindex="0"></select>
@@ -264,6 +266,7 @@
   var endSelect = document.getElementById('end-hour');
   var btnSched = document.getElementById('toggle-schedule');
   var btnAudio = document.getElementById('toggle-audio');
+  var btnJump = document.getElementById('jump-ruqyah');
   var stageTitle = document.getElementById('stage-title');
   var statusText = document.getElementById('audio-status-text');
   var netPill = document.getElementById('net-pill');
@@ -294,6 +297,7 @@
   var candIndex = 0;       // رقم المصدر الجاري تجربته للملف الحالي
   var playStartedAt = 0;   // لحظة بدء التشغيل الفعلي (ms، ساعة رتيبة)
   var verified = [];       // verified[i] = true إذا اكتمل الملف i فعلاً (>= 15 ث)
+  var nativeDetail = '';   // آخر سبب فشل أرسله مشغل الجافا (مثل HTTP 403)
   var cache = readJSON('madinah_calendar_v2', {version: 2, days: {}});
   if (!cache || cache.version !== 2 || !cache.days || typeof cache.days !== 'object') {
     cache = {version: 2, days: {}};
@@ -301,6 +305,10 @@
 
   function hasNativeBridge() {
     return window.AndroidBridge && typeof window.AndroidBridge.playAudio === 'function';
+  }
+  // APK الجديد (v28+) ينزّل الملف مؤقتاً عبر HttpsURLConnection ويشغّله محلياً ثم يحذفه
+  function hasCachedBridge() {
+    return window.AndroidBridge && typeof window.AndroidBridge.playCachedAudio === 'function';
   }
 
   function getStored(key, fallback) {
@@ -446,13 +454,8 @@
   }
   if (!allowedReciter) savedReciter = reciterSelect.options[0].value;
 
-  // نجعل الافتراضي دائماً الرقية الشرعية الكاملة 3 أجزاء إلا إذا اختار المستخدم قارئ رقية آخر يدوياً
-  var savedRuqyah = getStored('ruqyah_url_v2', 'BUILTIN_3_PARTS');
-  var allowedRuqyah = false;
-  for (var rq = 0; rq < ruqyahSelect.options.length; rq++) {
-    if (ruqyahSelect.options[rq].value === savedRuqyah) allowedRuqyah = true;
-  }
-  if (!allowedRuqyah) savedRuqyah = 'BUILTIN_3_PARTS';
+  // الرقية دائماً عند الإقلاع هي الملفات الثلاثة (001001 ثم 001002 ثم 001003). اختيار غيرها من القائمة مؤقت ولا يُحفظ.
+  var savedRuqyah = 'BUILTIN_3_PARTS';
 
   var state = {
     loop24h: getStored('loop_24h', 'false') === 'true',
@@ -498,7 +501,6 @@
     putStored('sched_start', state.startHour);
     putStored('sched_end', state.endHour);
     putStored('reciter_url', state.reciterUrl);
-    putStored('ruqyah_url_v2', state.ruqyahUrl);
   }
 
   // استدعاء آمن لأي دالة في AndroidBridge (تتجاهل الدوال غير الموجودة في APK القديم)
@@ -585,13 +587,21 @@
     if (host.indexOf('githubusercontent') !== -1) return 'GitHub';
     return host;
   }
+  // عزل النص اللاتيني (HTTP 403 / SSLHandshakeException ...) داخل الجملة العربية حتى لا يختلط ترتيبه
+  function ltr(t) { return '\u202A' + t + '\u202C'; }
+  // اسم قصير للملف الحالي في رسائل الحالة
+  function shortTitle(cur) {
+    if (cur.index === 0) return 'البقرة';
+    if (state.ruqyahUrl === 'BUILTIN_3_PARTS') return 'الرقية - ' + ['', 'الجزء الأول', 'الجزء الثاني', 'الجزء الثالث'][cur.index];
+    return 'الرقية';
+  }
   function currentUrl() {
     var cur = currentTrack();
     return cur.item.urls[Math.min(candIndex, cur.item.urls.length - 1)];
   }
   function srcInfo() {
     var n = currentTrack().item.urls.length;
-    return n > 1 ? ' [المصدر ' + (candIndex + 1) + '/' + n + ': ' + srcLabel(currentUrl()) + ']' : '';
+    return n > 1 ? ' [المصدر ' + (candIndex + 1) + '/' + n + ': ' + ltr(srcLabel(currentUrl())) + ']' : '';
   }
   function resetVerified(fromIndex) {
     if (verified.length > fromIndex) verified.length = fromIndex;
@@ -622,16 +632,16 @@
     setSequenceBusy(false);       // لا صوت يعمل الآن: يُسمح بتطبيق تحديث الصفحة إن وُجد
     if (candIndex + 1 < n) {
       candIndex++;
-      statusText.textContent = 'تعذر ' + cur.item.title + ' من ' + failedLabel + ': ' + reason +
-        ' — تجربة المصدر ' + (candIndex + 1) + '/' + n + ': ' + srcLabel(currentUrl());
+      statusText.textContent = 'فشل ' + shortTitle(cur) + ' من ' + ltr(failedLabel) + ': ' + reason +
+        ' — تجربة ' + ltr(srcLabel(currentUrl())) + ' (' + (candIndex + 1) + '/' + n + ')';
       retryTimer = setTimeout(function () { retryTimer = null; startAudio(); }, 1500);
       return;
     }
     candIndex = 0;
     failRounds++;
     var delay = failRounds <= FAST_ROUNDS ? RETRY_FAST_MS : RETRY_SLOW_MS;
-    statusText.textContent = 'تعذر ' + cur.item.title + ' من كل المصادر (' + reason + ') — إعادة بعد ' +
-      Math.round(delay / 1000) + ' ث، الجولة ' + failRounds + ' — لن يُغلق التطبيق';
+    statusText.textContent = 'فشل ' + shortTitle(cur) + ' من كل المصادر: ' + reason + ' — إعادة بعد ' +
+      Math.round(delay / 1000) + ' ث (جولة ' + failRounds + ') — لن يُغلق التطبيق';
     retryTimer = setTimeout(function () { retryTimer = null; startAudio(); }, delay);
   }
 
@@ -724,7 +734,7 @@
       return;
     }
     var code = player.error && player.error.code ? player.error.code : '?';
-    failCurrent('تعذر فتح الملف (MediaPlayer و<audio>، رمز ' + code + ')');
+    failCurrent('تعذر فتح الملف' + (code !== '?' ? ' (رمز ' + code + ')' : '') + (nativeDetail ? ' — ' + ltr(nativeDetail) : ''));
   });
 
   function playViaWebAudio(url, triedHttp) {
@@ -750,16 +760,19 @@
     // إظهار "يعمل الآن" يتم عند حدث playing الفعلي وليس قبله
   }
 
-  window.onNativeAudioState = function (st) {
+  window.onNativeAudioState = function (st, detail) {
     if (usingWebPlayer) return;
     var cur = currentTrack();
     if (st === 'playing') { if (!playStartedAt) playStartedAt = nowMs(); clearRetry(); showPlaying(); }
     else if (st === 'loading') statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + srcInfo() + '...';
+    else if (st === 'downloading') statusText.textContent = 'تنزيل ' + shortTitle(cur) + ': ' + (detail || '0') + '%' + srcInfo();
     else if (st === 'ended') onTrackEnded('MediaPlayer');
     else if (st === 'error') {
       if (state.userPaused || state.isSleeping === true) return;
-      // تعذر MediaPlayer (https ثم http) على Android 4.4 → ننتقل فوراً إلى <audio> بنفس المصدر دون تخطي الملف
-      statusText.textContent = 'فشل MediaPlayer: ' + cur.item.title + srcInfo() + ' — تجربة <audio>...';
+      nativeDetail = detail ? String(detail) : '';
+      // تعذر التنزيل/التشغيل الأصلي → ننتقل فوراً إلى <audio> بنفس المصدر دون تخطي الملف
+      statusText.textContent = 'فشل المشغل الأصلي' + (nativeDetail ? ' (' + ltr(nativeDetail) + ')' : '') + ': ' +
+        shortTitle(cur) + srcInfo() + ' — تجربة <audio>...';
       playViaWebAudio(currentUrl(), false);
     }
     else showStopped('تم إيقاف الصوت');
@@ -779,8 +792,12 @@
     var url = currentUrl();
     markActive();
     statusText.textContent = 'جارٍ تحميل: ' + cur.item.title + srcInfo() + '...';
-    if (hasNativeBridge()) {
-      // المحاولة الأولى دائماً عبر مشغل الجافا الأصلي، وعند فشله يصل 'error' فننتقل لـ <audio>
+    nativeDetail = '';
+    if (hasCachedBridge() && cur.index > 0) {
+      // الرقية: تنزيل مؤقت عبر HttpsURLConnection ثم تشغيل محلي وحذف الملف (يتجاوز قيود TLS في مشغل Android 4.4)
+      bridgeCall('playCachedAudio', [url]);
+    } else if (hasNativeBridge()) {
+      // المحاولة الأولى عبر مشغل الجافا الأصلي، وعند فشله يصل 'error' فننتقل لـ <audio>
       bridgeCall('playAudio', [url]);
     } else {
       playViaWebAudio(url, false);
@@ -827,12 +844,18 @@
     applyScreenPower(true);
   };
 
-  var focusables = [reciterSelect, ruqyahSelect, btnLoop, startSelect, endSelect, btnSched, btnAudio];
+  var focusables = [reciterSelect, ruqyahSelect, btnJump, btnLoop, startSelect, endSelect, btnSched, btnAudio];
   document.addEventListener('keydown', function (event) {
     var key = event.keyCode || event.which;
     if (state.isSleeping && (key === 13 || key === 23 || key === 32)) {
       event.preventDefault();
       window.wakeFromOverlay();
+      return;
+    }
+    // زر الرقم 2 في الريموت = الانتقال مباشرة إلى الرقية (ما لم تكن قائمة منسدلة هي المحددة)
+    if (!state.isSleeping && key === 50 && !(document.activeElement && document.activeElement.tagName === 'SELECT')) {
+      event.preventDefault();
+      jumpToRuqyah();
       return;
     }
     if (!state.isSleeping && (key === 37 || key === 39)) {
@@ -878,15 +901,20 @@
     state.userPaused = false;
     beginTrack();
   });
+  // الانتقال المباشر إلى مرحلة الرقية دون انتظار البقرة (للتجربة من الريموت). تخطي البقرة هنا بقرار المستخدم.
+  function jumpToRuqyah() {
+    state.userPaused = false;
+    state.trackIndex = 1;
+    resetVerified(0);
+    verified[0] = true;
+    beginTrack();
+  }
+  // اختيار رقية من القائمة يبدأ تشغيلها فوراً
   ruqyahSelect.addEventListener('change', function () {
     state.ruqyahUrl = ruqyahSelect.value;
-    saveState();
-    if (state.trackIndex > 0 && !state.userPaused) {
-      state.trackIndex = 1;
-      resetVerified(1);
-      beginTrack();
-    }
+    jumpToRuqyah();
   });
+  btnJump.addEventListener('click', jumpToRuqyah);
   btnAudio.addEventListener('click', function () {
     if (!isAudioPlaying) {
       state.userPaused = false;
