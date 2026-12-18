@@ -58,7 +58,9 @@ public class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable prepareWatchdog;
-    private int audioGeneration = 0;
+    private volatile int audioGeneration = 0;
+    private File currentLocalFile = null;      // الملف المؤقت المنزَّل (وضع التشغيل المحلي)
+    private boolean currentIsCached = false;   // هل التشغيل الحالي من ملف منزَّل؟
 
     private String currentAudioUrl = "";
     private int savedPositionMs = 0;
@@ -92,6 +94,7 @@ public class MainActivity extends Activity {
         );
 
         enableLegacySSL();
+        cleanAudioCache();   // حذف أي ملفات صوت مؤقتة بقيت من تشغيل سابق
 
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -173,7 +176,8 @@ public class MainActivity extends Activity {
         hideSystemUI();
         if (wasPlayingBeforeBackground && !currentAudioUrl.isEmpty() && !isSleeping) {
             wasPlayingBeforeBackground = false;
-            startNativeAudio(currentAudioUrl, false, savedPositionMs);
+            if (currentIsCached) startCachedAudio(currentAudioUrl, savedPositionMs, true);
+            else startNativeAudio(currentAudioUrl, false, savedPositionMs);
         }
     }
 
@@ -183,6 +187,8 @@ public class MainActivity extends Activity {
         cancelWatchdog();
         audioGeneration++;
         releasePlayer();
+        deleteLocalFile();
+        cleanAudioCache();
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}
         }
@@ -466,14 +472,34 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void notifyAudioState(final String state) {
+        notifyAudioState(state, "");
+    }
+
+    /** يُرسل الحالة (والتفصيل اختيارياً) إلى JavaScript: onNativeAudioState(state, detail). */
+    private void notifyAudioState(final String state, final String detail) {
         if (webView != null) {
+            final String d = jsSafe(detail);
             webView.post(new Runnable() {
                 @Override
                 public void run() {
-                    webView.loadUrl("javascript:if(window.onNativeAudioState){window.onNativeAudioState('" + state + "');}");
+                    webView.loadUrl("javascript:if(window.onNativeAudioState){window.onNativeAudioState('" + state + "','" + d + "');}");
                 }
             });
         }
+    }
+
+    /** نص آمن داخل رابط javascript: (حروف ASCII وأرقام ورموز بسيطة فقط، بحد أقصى 140 حرفاً). */
+    private static String jsSafe(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length() && b.length() < 140; i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == ' ' || c == '.' || c == '_' || c == ':' || c == '/' || c == '(' || c == ')'
+                    || c == ',' || c == '-' || c == '=';
+            b.append(ok ? c : '_');
+        }
+        return b.toString();
     }
 
     private void cancelWatchdog() {
@@ -509,6 +535,8 @@ public class MainActivity extends Activity {
 
     private void startNativeAudio(final String url, final boolean triedHttp, final int startMs) {
         currentAudioUrl = url;
+        currentIsCached = false;
+        deleteLocalFile();
         final int gen = ++audioGeneration;
         cancelWatchdog();
         releasePlayer();
@@ -580,8 +608,253 @@ public class MainActivity extends Activity {
         audioGeneration++;
         cancelWatchdog();
         releasePlayer();
+        deleteLocalFile();
+        currentIsCached = false;
         currentAudioUrl = "";
         if (notify) notifyAudioState("stopped");
+    }
+
+    // ------------------------------------------------------------------
+    // التشغيل من ملف منزَّل مؤقتاً (الحل الجذري لـ Android 4.4)
+    // يُنزَّل الملف عبر HttpURLConnection (TLS 1.2 مفعّل يدوياً) ثم يُشغَّل محلياً
+    // ويُحذف فور انتهائه أو إيقافه، فلا يتدخل MediaPlayer في الشبكة إطلاقاً.
+    // ------------------------------------------------------------------
+
+    private File getAudioCacheDir() {
+        File d = new File(getCacheDir(), "ruqyah");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private void deleteLocalFile() {
+        if (currentLocalFile != null) {
+            try { currentLocalFile.delete(); } catch (Exception ignored) {}
+            currentLocalFile = null;
+        }
+    }
+
+    private void cleanAudioCache() {
+        try {
+            File[] files = getAudioCacheDir().listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    try { f.delete(); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void failCached(int gen, String reason) {
+        if (gen != audioGeneration) return;
+        audioGeneration++;
+        cancelWatchdog();
+        releasePlayer();
+        deleteLocalFile();
+        currentIsCached = false;
+        currentAudioUrl = "";
+        notifyAudioState("error", reason);
+    }
+
+    private void startCachedAudio(final String url, final int startMs, final boolean reuse) {
+        currentAudioUrl = url;
+        currentIsCached = true;
+        final int gen = ++audioGeneration;
+        cancelWatchdog();
+        releasePlayer();
+        notifyAudioState("loading");
+
+        // استئناف بعد الرجوع من الخلفية: الملف ما زال موجوداً فلا نعيد تنزيله
+        if (reuse && currentLocalFile != null && currentLocalFile.exists()
+                && currentLocalFile.length() >= AudioDownloader.MIN_BYTES) {
+            playLocalFile(currentLocalFile, gen, startMs);
+            return;
+        }
+
+        deleteLocalFile();
+        final File target = new File(getAudioCacheDir(), "part_" + gen + ".mp3");
+        currentLocalFile = target;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String err = AudioDownloader.download(url, target, legacySslFactory, new AudioDownloader.Listener() {
+                    @Override
+                    public boolean isCancelled() { return gen != audioGeneration; }
+                    @Override
+                    public void onProgress(int percent) {
+                        if (gen == audioGeneration) notifyAudioState("downloading", String.valueOf(percent));
+                    }
+                });
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != audioGeneration) {   // أُلغي التشغيل أثناء التنزيل
+                            try { target.delete(); } catch (Exception ignored) {}
+                            return;
+                        }
+                        if (err != null) {
+                            try { target.delete(); } catch (Exception ignored) {}
+                            failCached(gen, "download: " + err);
+                            return;
+                        }
+                        playLocalFile(target, gen, startMs);
+                    }
+                });
+            }
+        }, "audio-download").start();
+    }
+
+    private void playLocalFile(final File file, final int gen, final int startMs) {
+        try {
+            final boolean[] prepared = new boolean[]{false};
+            MediaPlayer mp = new MediaPlayer();
+            mediaPlayer = mp;
+            mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            mp.setLooping(false);
+            FileInputStream fis = new FileInputStream(file);
+            try {
+                mp.setDataSource(fis.getFD());
+            } finally {
+                fis.close();   // آمن: MediaPlayer ينسخ المقبض
+            }
+            mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                @Override
+                public void onPrepared(MediaPlayer p) {
+                    if (gen != audioGeneration) return;
+                    prepared[0] = true;
+                    cancelWatchdog();
+                    if (startMs > 0) {
+                        try { p.seekTo(startMs); } catch (Exception ignored) {}
+                    }
+                    p.start();
+                    notifyAudioState("playing");
+                }
+            });
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer p) {
+                    if (gen != audioGeneration) return;
+                    currentAudioUrl = "";
+                    currentIsCached = false;
+                    deleteLocalFile();   // حذف الملف فور انتهاء التشغيل
+                    final MediaPlayer done = p;
+                    handler.post(new Runnable() {   // تحرير المشغل ليُستعاد حيز الملف المحذوف
+                        @Override
+                        public void run() {
+                            if (mediaPlayer == done) mediaPlayer = null;
+                            try { done.release(); } catch (Exception ignored) {}
+                        }
+                    });
+                    notifyAudioState("ended");
+                }
+            });
+            mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(MediaPlayer p, int what, int extra) {
+                    if (gen != audioGeneration) return true;
+                    failCached(gen, (prepared[0] ? "play" : "prepare") + " error what=" + what + " extra=" + extra);
+                    return true;
+                }
+            });
+            prepareWatchdog = new Runnable() {
+                @Override
+                public void run() {
+                    if (gen != audioGeneration) return;
+                    failCached(gen, "prepare timeout");
+                }
+            };
+            handler.postDelayed(prepareWatchdog, PREPARE_TIMEOUT_MS);
+            mp.prepareAsync();
+        } catch (Exception e) {
+            failCached(gen, "open failed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    /** تنزيل ملف إلى القرص. لا يعتمد على أي كلاس من Android حتى يمكن اختباره منفصلاً. */
+    static final class AudioDownloader {
+        interface Listener {
+            boolean isCancelled();
+            void onProgress(int percent);
+        }
+
+        static final long MIN_BYTES = 200L * 1024L;            // أصغر من هذا = ليس ملف صوت حقيقياً
+        static final long MAX_BYTES = 200L * 1024L * 1024L;    // حد أمان
+
+        /** يعيد null عند النجاح، أو نصاً قصيراً (ASCII) يشرح سبب الفشل. */
+        static String download(String urlString, File target, SSLSocketFactory sslFactory, Listener listener) {
+            String current = urlString;
+            for (int hop = 0; hop < 6; hop++) {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL(current);
+                    conn = (HttpURLConnection) url.openConnection();
+                    if (conn instanceof HttpsURLConnection && sslFactory != null) {
+                        ((HttpsURLConnection) conn).setSSLSocketFactory(sslFactory);
+                    }
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 4.4.2) MadinahTV/2.8");
+                    conn.setRequestProperty("Accept-Encoding", "identity");   // حتى يطابق Content-Length البايتات
+
+                    int code = conn.getResponseCode();
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        if (loc == null || loc.length() == 0) return "redirect without Location";
+                        current = new URL(url, loc).toString();
+                        continue;
+                    }
+                    if (code != 200) return "HTTP " + code;
+
+                    String type = conn.getContentType();
+                    if (type != null && type.toLowerCase(Locale.US).startsWith("text/html")) {
+                        return "not audio (" + type + ")";
+                    }
+                    long total = conn.getContentLength();   // -1 إذا غير معروف
+                    if (total > MAX_BYTES) return "file too large";
+                    File dir = target.getParentFile();
+                    if (total > 0 && dir != null && dir.getUsableSpace() < total + 5L * 1024L * 1024L) {
+                        return "not enough free space (" + (total / 1048576L) + " MB needed)";
+                    }
+
+                    InputStream in = conn.getInputStream();
+                    FileOutputStream out = null;
+                    try {
+                        out = new FileOutputStream(target);
+                        byte[] buf = new byte[16384];
+                        long written = 0;
+                        int lastPct = -1;
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            if (listener.isCancelled()) return "cancelled";
+                            out.write(buf, 0, n);
+                            written += n;
+                            if (written > MAX_BYTES) return "file too large";
+                            if (total > 0) {
+                                int pct = (int) (written * 100L / total);
+                                if (pct != lastPct && pct % 5 == 0) {
+                                    lastPct = pct;
+                                    listener.onProgress(pct);
+                                }
+                            }
+                        }
+                        out.flush();
+                        if (total > 0 && written != total) return "incomplete " + written + "/" + total;
+                        if (written < MIN_BYTES) return "too small (" + written + " bytes)";
+                        return null;
+                    } finally {
+                        try { in.close(); } catch (Exception ignored) {}
+                        if (out != null) { try { out.close(); } catch (Exception ignored) {} }
+                    }
+                } catch (Exception e) {
+                    String m = e.getMessage();
+                    return e.getClass().getSimpleName() + (m != null ? ": " + m : "");
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+            return "too many redirects";
+        }
     }
 
     // ------------------------------------------------------------------
@@ -597,6 +870,19 @@ public class MainActivity extends Activity {
                     wasPlayingBeforeBackground = false;
                     savedPositionMs = 0;
                     startNativeAudio(url, false, 0);
+                }
+            });
+        }
+
+        /** جديد (v28): تنزيل الملف مؤقتاً ثم تشغيله محلياً وحذفه بعد الانتهاء. */
+        @JavascriptInterface
+        public void playCachedAudio(final String url) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    wasPlayingBeforeBackground = false;
+                    savedPositionMs = 0;
+                    startCachedAudio(url, 0, false);
                 }
             });
         }
@@ -655,7 +941,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public int getBridgeVersion() { return 27; }
+        public int getBridgeVersion() { return 28; }
 
         @JavascriptInterface
         public String fetchText(String url) {
